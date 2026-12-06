@@ -153,4 +153,10 @@
     <string name="widget_habits_description">Toutes vos habitudes actives avec validation du jour et série</string>
     <string name="widget_habits_locked">Verrouillé · Habitudes : %1$d</string>
     <string name="widget_habit_server_update">Mettez à jour votre serveur OpenTodo pour les widgets d\'habitudes.</string>
+    <string name="widget_view">Vue</string>
+    <string name="widget_view_description">Tâches de n\'importe quel espace et vue</string>
+    <string name="widget_view_choose">Choisir la vue</string>
+    <string name="widget_view_workspace">Espace de travail</string>
+    <string name="widget_view_all_workspaces">Tous les espaces</string>
+    <string name="widget_view_section">Vue</string>
 </resources>

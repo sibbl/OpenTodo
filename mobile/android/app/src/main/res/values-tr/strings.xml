@@ -153,4 +153,10 @@
     <string name="widget_habits_description">Bugünkü durum ve seriyle tüm etkin alışkanlıkların</string>
     <string name="widget_habits_locked">Kilitli · Alışkanlıklar: %1$d</string>
     <string name="widget_habit_server_update">Alışkanlık araç takımları için OpenTodo sunucunu güncelle.</string>
+    <string name="widget_view">Görünüm</string>
+    <string name="widget_view_description">Herhangi bir çalışma alanından ve görünümden görevler</string>
+    <string name="widget_view_choose">Görünüm seç</string>
+    <string name="widget_view_workspace">Çalışma alanı</string>
+    <string name="widget_view_all_workspaces">Tüm çalışma alanları</string>
+    <string name="widget_view_section">Görünüm</string>
 </resources>

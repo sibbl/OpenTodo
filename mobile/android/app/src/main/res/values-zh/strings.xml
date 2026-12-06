@@ -152,4 +152,10 @@
     <string name="widget_habits_description">所有进行中的习惯及今日打卡和连续天数</string>
     <string name="widget_habits_locked">已锁定 · 习惯：%1$d</string>
     <string name="widget_habit_server_update">请更新 OpenTodo 服务器以使用习惯小组件。</string>
+    <string name="widget_view">视图</string>
+    <string name="widget_view_description">任意工作区和视图中的任务</string>
+    <string name="widget_view_choose">选择视图</string>
+    <string name="widget_view_workspace">工作区</string>
+    <string name="widget_view_all_workspaces">所有工作区</string>
+    <string name="widget_view_section">视图</string>
 </resources>

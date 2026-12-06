@@ -170,6 +170,15 @@ class Prefs(context: Context) {
         queue
     }
 
+    /** A configurable View widget's workspace & view choice (android-view-widget D2); device-local, never synced. */
+    fun widgetView(widgetId: Int): String? = p.getString("widgetView:$widgetId", null)
+
+    fun setWidgetView(widgetId: Int, json: String?) =
+        p.edit().apply { if (json == null) remove("widgetView:$widgetId") else putString("widgetView:$widgetId", json) }.apply()
+
+    /** Every View widget's choice (WidgetStore.clear: signing out). */
+    fun clearWidgetViews() = p.edit().apply { p.all.keys.filter { it.startsWith("widgetView:") }.forEach { remove(it) } }.apply()
+
     /** Every Calendar widget's month (WidgetStore.clear). */
     fun clearCalendarOffsets() = p.edit().apply { p.all.keys.filter { it.startsWith("calendarOffset:") }.forEach { remove(it) } }.apply()
 

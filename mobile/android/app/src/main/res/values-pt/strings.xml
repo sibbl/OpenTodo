@@ -153,4 +153,10 @@
     <string name="widget_habits_description">Todos os teus hábitos ativos com estado de hoje e série</string>
     <string name="widget_habits_locked">Bloqueado · Hábitos: %1$d</string>
     <string name="widget_habit_server_update">Atualiza o teu servidor OpenTodo para usar os widgets de hábitos.</string>
+    <string name="widget_view">Vista</string>
+    <string name="widget_view_description">Tarefas de qualquer espaço de trabalho e vista</string>
+    <string name="widget_view_choose">Escolher vista</string>
+    <string name="widget_view_workspace">Espaço de trabalho</string>
+    <string name="widget_view_all_workspaces">Todos os espaços</string>
+    <string name="widget_view_section">Vista</string>
 </resources>

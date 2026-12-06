@@ -2,7 +2,9 @@ package app.opentodo
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
@@ -29,6 +31,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,16 +84,30 @@ class QuickAddConfigActivity : ComponentActivity() {
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = Prefs(this)
-        val model = WidgetModel.parse(prefs.widget)
+        val initialModel = WidgetModel.parse(prefs.widget)
+        if ((initialModel == null || initialModel.workspaces == null || initialModel.projects == null) && prefs.server != null) {
+            HiddenRun.enqueueOnce(this, "/")
+        }
         val existing = if (!shortcutMode) QuickAddPreset.parse(prefs.widgetQuickAdd(widgetId)) else null
         val theme = KitTheme(object : ThemeStore {
             override fun load() = prefs.theme
             override fun save(json: String) { prefs.theme = json }
         })
 
+        val sp = getSharedPreferences("opentodo", Context.MODE_PRIVATE)
         setContentView(
             ComposeView(this).apply {
                 setContent {
+                    var rawWidget by remember { mutableStateOf(prefs.widget) }
+                    DisposableEffect(sp) {
+                        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                            if (key == "widget") rawWidget = prefs.widget
+                        }
+                        sp.registerOnSharedPreferenceChangeListener(listener)
+                        rawWidget = prefs.widget
+                        onDispose { sp.unregisterOnSharedPreferenceChangeListener(listener) }
+                    }
+                    val model = remember(rawWidget) { WidgetModel.parse(rawWidget) }
                     ProvideKit(theme) {
                         QuickAddConfigSheet(
                             model = model,

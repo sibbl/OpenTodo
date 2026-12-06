@@ -57,19 +57,15 @@ object WidgetStore {
         val prefs = Prefs(context)
         prefs.widget = null
         prefs.widgetPending = null
-<<<<<<< HEAD
+        prefs.habitPending = null
         prefs.pinnedView = null
         prefs.clearCalendarOffsets()
         prefs.clearWidgetProjects()
         prefs.clearWidgetThemes()
         prefs.clearWidgetQuickAdds()
-        PinnedNotification.cancel(context)
-=======
-        prefs.habitPending = null
-        prefs.clearCalendarOffsets()
-        prefs.clearWidgetProjects()
         prefs.clearWidgetHabits()
->>>>>>> feat/android-habit-widget
+        prefs.clearWidgetViews()
+        PinnedNotification.cancel(context)
         redraw(context)
     }
 
@@ -85,24 +81,21 @@ object WidgetStore {
         if (inbox.isNotEmpty()) InboxWidget.draw(context, m, inbox)
         val project = m.getAppWidgetIds(ComponentName(context, ProjectWidget::class.java))
         if (project.isNotEmpty()) ProjectWidget.draw(context, m, project)
+        val view = m.getAppWidgetIds(ComponentName(context, ViewWidget::class.java))
+        if (view.isNotEmpty()) ViewWidget.draw(context, m, view)
         val calendar = m.getAppWidgetIds(ComponentName(context, CalendarWidget::class.java))
         if (calendar.isNotEmpty()) CalendarWidget.draw(context, m, calendar)
-<<<<<<< HEAD
         val quickAdd = m.getAppWidgetIds(ComponentName(context, QuickAddWidget::class.java))
         if (quickAdd.isNotEmpty()) QuickAddWidget.draw(context, m, quickAdd)
-        val pinned = PinnedNotification.config(context).enabled
-        if (pinned) PinnedNotification.refreshIfActive(context)
-        // Day headings, the calendar's ring and the rows' deadline countdowns move at the start of the
-        // app's next day (D7, widget-rows-like-app D2).
-        if (ids.isNotEmpty() || upcoming.isNotEmpty() || inbox.isNotEmpty() || project.isNotEmpty() || calendar.isNotEmpty() || pinned) CalendarWidget.scheduleNextDay(context)
-=======
         val habit = m.getAppWidgetIds(ComponentName(context, HabitWidget::class.java))
         if (habit.isNotEmpty()) HabitWidget.draw(context, m, habit)
         val habitsList = m.getAppWidgetIds(ComponentName(context, HabitsListWidget::class.java))
         if (habitsList.isNotEmpty()) HabitsListWidget.draw(context, m, habitsList)
+        val pinned = PinnedNotification.config(context).enabled
+        if (pinned) PinnedNotification.refreshIfActive(context)
         // Day headings, the calendar's ring, habit check-in state and the rows' deadline countdowns move at the start of the
         // app's next day (D7, widget-rows-like-app D2, android-habit-widget D4).
-        if (ids.isNotEmpty() || upcoming.isNotEmpty() || inbox.isNotEmpty() || project.isNotEmpty() || calendar.isNotEmpty() || habit.isNotEmpty() || habitsList.isNotEmpty()) CalendarWidget.scheduleNextDay(context)
+        if (ids.isNotEmpty() || upcoming.isNotEmpty() || inbox.isNotEmpty() || project.isNotEmpty() || view.isNotEmpty() || calendar.isNotEmpty() || habit.isNotEmpty() || habitsList.isNotEmpty() || pinned) CalendarWidget.scheduleNextDay(context)
     }
 
     /**
@@ -124,7 +117,6 @@ object WidgetStore {
         prefs.queueHabitAction(HabitPending.wireEntry(habitId, todayIso, op), coalesce = !habit.isAmount || op == HabitPending.OP_UNCHECK)
         redraw(context)
         HiddenRun.enqueueWidgetRun(context)
->>>>>>> feat/android-habit-widget
     }
 
     /**
