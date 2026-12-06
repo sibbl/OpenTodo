@@ -180,4 +180,8 @@
     <string name="swipe_action_labels">Labels</string>
     <string name="swipe_action_duplicate">Duplizieren</string>
     <string name="swipe_action_delete">Löschen</string>
+    <string name="widget_habit_tiny">Mini-Gewohnheit</string>
+    <string name="widget_habit_tiny_check">Mini-Version eintragen: %1$s</string>
+    <string name="widget_habit_show_tiny">Mini-Gewohnheit-Button</string>
+    <string name="widget_habit_show_tiny_desc">Zweiten Button unten rechts für die Mini-Version anzeigen</string>
 </resources>

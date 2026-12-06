@@ -180,4 +180,8 @@
     <string name="swipe_action_labels">Labels</string>
     <string name="swipe_action_duplicate">Duplicate</string>
     <string name="swipe_action_delete">Delete</string>
+    <string name="widget_habit_tiny">Tiny habit</string>
+    <string name="widget_habit_tiny_check">Log tiny version: %1$s</string>
+    <string name="widget_habit_show_tiny">Tiny habit button</string>
+    <string name="widget_habit_show_tiny_desc">Show a second button in the lower-right corner to log the tiny version</string>
 </resources>

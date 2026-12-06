@@ -180,4 +180,8 @@
     <string name="swipe_action_labels">Etiquetas</string>
     <string name="swipe_action_duplicate">Duplicar</string>
     <string name="swipe_action_delete">Excluir</string>
+    <string name="widget_habit_tiny">Versão mínima</string>
+    <string name="widget_habit_tiny_check">Registrar versão mínima: %1$s</string>
+    <string name="widget_habit_show_tiny">Botão da versão mínima</string>
+    <string name="widget_habit_show_tiny_desc">Mostrar um segundo botão no canto inferior direito para a versão mínima</string>
 </resources>
