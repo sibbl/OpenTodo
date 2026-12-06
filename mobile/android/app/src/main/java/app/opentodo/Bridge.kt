@@ -78,6 +78,8 @@ class Bridge(
         fun openPinnedView() {}
         /** android-notification-actions: opens the native reminder notification actions sheet from Settings. */
         fun openNotificationActions() {}
+        /** android-swipe-actions: opens the native task swipe actions sheet from in-app Settings. */
+        fun openSwipeActions() {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -141,10 +143,25 @@ class Bridge(
                     title = context.getString(R.string.pinned_view_title),
                     buttonLabel = context.getString(R.string.pinned_view_configure),
                     status = PinnedNotification.statusSummary(context),
+                ),
+                rules,
+            )
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
                 NotificationActions.settingsScript(
                     title = context.getString(R.string.notif_actions_title),
                     buttonLabel = context.getString(R.string.notif_actions_configure),
                     status = NotificationActions.statusSummary(context),
+                ),
+                rules,
+            )
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                SwipeActions.script(
+                    payloadJson = SwipeActions.runtimePayloadJson(context),
+                    settingsTitle = context.getString(R.string.swipe_actions_title),
+                    configureLabel = context.getString(R.string.swipe_actions_configure),
+                    status = SwipeActions.statusSummary(context),
                 ),
                 rules,
             )
@@ -206,6 +223,7 @@ class Bridge(
             "textScaleApplied" -> if (host != null) main.post { host.textScaleApplied() }
             "openPinnedView" -> if (host != null) main.post { host.openPinnedView() }
             "openNotificationActions" -> if (host != null) main.post { host.openNotificationActions() }
+            "openSwipeActions" -> if (host != null) main.post { host.openSwipeActions() }
             // shell-push D5: only the visible app may start the distributor's link screen (host).
             "pushSubscribe" -> args.optString(0).let { vapid -> main.post { Push.subscribe(context, host, vapid) { answer(it) } } }
             "pushState" -> answer(Push.stateJson(context))

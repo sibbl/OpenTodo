@@ -783,7 +783,7 @@ class QuickAddWidget : AppWidgetProvider() {
                     v.setTextViewText(R.id.quick_add_summary, summary ?: "")
                     v.setViewVisibility(R.id.quick_add_summary, if (summary == null) View.GONE else View.VISIBLE)
                 }
-                v.setOnClickPendingIntent(R.id.quick_add, WidgetStore.open(context, path, 2000 + id))
+                v.setOnClickPendingIntent(R.id.quick_add, QuickAddOverlayActivity.open(context, path, 2000 + id))
                 manager.updateAppWidget(id, v)
             }
         }

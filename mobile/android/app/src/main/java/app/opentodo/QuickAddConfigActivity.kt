@@ -115,8 +115,8 @@ class QuickAddConfigActivity : ComponentActivity() {
                             onDismiss = { finish() },
                             onSave = { preset ->
                                 if (shortcutMode) {
-                                    val launch = WidgetStore.openIntent(this@QuickAddConfigActivity, preset.path())
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                    val launch = QuickAddOverlayActivity.openIntent(this@QuickAddConfigActivity, preset.path())
+                                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                                     val title = preset.displayTitle(model, getString(R.string.widget_quick_add_label))
                                     @Suppress("DEPRECATION")
                                     val out = Intent()

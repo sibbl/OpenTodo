@@ -285,7 +285,7 @@ object PinnedNotification {
         }
 
         val openView = WidgetStore.open(context, cfg.openPath(), CODE_OPEN)
-        val openAdd = WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, CODE_ADD)
+        val openAdd = QuickAddOverlayActivity.open(context, ReminderSchedule.QUICK_ADD_PATH, CODE_ADD)
         val openConfig = PendingIntent.getActivity(
             context, CODE_CONFIG,
             Intent(context, PinnedNotificationActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

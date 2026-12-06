@@ -285,10 +285,13 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
         // android-urgent-alarms D4: back from one urgent-alarm settings page, the next one (if any).
         if (urgentAsking) { urgentAsking = false; allowUrgentAlarms() }
         if (started) {
-            val status = org.json.JSONObject.quote(PinnedNotification.statusSummary(this))
-            web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($status)", null)
-            val status = org.json.JSONObject.quote(NotificationActions.statusSummary(this))
-            web.evaluateJavascript("window.__opentodoNotifActionsUpdate && window.__opentodoNotifActionsUpdate($status)", null)
+            val pinnedStatus = org.json.JSONObject.quote(PinnedNotification.statusSummary(this))
+            web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($pinnedStatus)", null)
+            val notifStatus = org.json.JSONObject.quote(NotificationActions.statusSummary(this))
+            web.evaluateJavascript("window.__opentodoNotifActionsUpdate && window.__opentodoNotifActionsUpdate($notifStatus)", null)
+            val swipePayload = org.json.JSONObject.quote(SwipeActions.runtimePayloadJson(this))
+            val swipeStatus = org.json.JSONObject.quote(SwipeActions.statusSummary(this))
+            web.evaluateJavascript("window.__opentodoSwipeUpdate && window.__opentodoSwipeUpdate($swipePayload, $swipeStatus)", null)
         }
     }
 
@@ -1086,8 +1089,14 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
 
     override fun openPinnedView() {
         startActivity(Intent(this, PinnedNotificationActivity::class.java))
+    }
+
     override fun openNotificationActions() {
         startActivity(Intent(this, NotificationActionsActivity::class.java))
+    }
+
+    override fun openSwipeActions() {
+        startActivity(Intent(this, SwipeActionsActivity::class.java))
     }
 
     /** One link screen at a time; a device where nothing answers the link has no distributor to ask. */
