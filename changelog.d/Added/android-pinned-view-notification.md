@@ -1,0 +1,1 @@
+- **Pinned interactive view notification on Android.** Keep Today, Upcoming, Inbox, any Project, or any saved Custom View pinned as an ongoing interactive notification with one-tap task completion, configurable from Settings, Quick Settings, or directly from a view's menu.
