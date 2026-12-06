@@ -8,7 +8,9 @@ import { occurrenceId } from './ids'
 import { completeTask, createTask, mutate, resetDeviceId } from './ops'
 import { addReminder } from './reminders'
 import { afterFirstSync, applyReminderAction, handleShellUrl, reminderActionsApplied, reminderActionsFailed, shellUrlAction, takeQuickAddPrefill, takeQuickAddPreset } from './shellActions'
+import { createHabit } from './habitActions'
 import { currentWorkspaceId, storeWorkspaces } from './workspaces'
+import { logicalToday } from './dates'
 import type { Op } from './types'
 
 beforeEach(async () => {
@@ -320,5 +322,32 @@ describe('shell address actions', () => {
     expect(takeQuickAddPreset()).toEqual({ text: 'Fix ', workspace: 'w-work', project: 'p-api', labels: ['l1', 'l2'], priority: 1, due: 'today' })
     expect(takeQuickAddPreset()).toBeNull()
     expect(location.search).toBe('')
+  })
+
+  it('habit toggle checks in and unchecks today only in a background run (android-habit-widget D3)', async () => {
+    const today = logicalToday()
+    const created = await createHabit({ title: 'Meditate', rule: 'every day', tiny: '', anchor: '', part: null })
+    const id = created!.id
+    // Visible app ignores habit toggles (any app could open the address).
+    history.replaceState(null, '', `/?habit=${id}@${today}:check`)
+    await handleShellUrl(() => false)
+    expect((await db.tasks.where('series_id').equals(id).toArray()).length).toBe(0)
+
+    // Background run checks in, then unchecks idempotently.
+    window.opentodoShell = { bridge: 1, platform: 'android', app: '0.25.0', capabilities: ['background'] }
+    history.replaceState(null, '', `/?habit=${id}@${today}:check`)
+    const checkAction = await handleShellUrl(() => false)
+    expect(checkAction).toEqual({ kind: 'habit', entries: [{ id, date: today, op: 'check' }] })
+    expect((await db.tasks.where('series_id').equals(id).toArray()).some((r) => r.occurrence_date === today && r.completed_at != null)).toBe(true)
+
+    history.replaceState(null, '', `/?habit=${id}@${today}:uncheck`)
+    await handleShellUrl(() => false)
+    expect((await db.tasks.where('series_id').equals(id).toArray()).some((r) => r.occurrence_date === today && !r.deleted_at && r.completed_at != null)).toBe(false)
+
+    // Stale date from yesterday is ignored.
+    history.replaceState(null, '', `/?habit=${id}@2020-01-01:check`)
+    await handleShellUrl(() => false)
+    expect((await db.tasks.where('series_id').equals(id).toArray()).some((r) => !r.deleted_at && r.completed_at != null)).toBe(false)
+    delete (window as { opentodoShell?: unknown }).opentodoShell
   })
 })

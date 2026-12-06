@@ -138,4 +138,19 @@
     <string name="quick_add_preset_default">Predefinita</string>
     <string name="quick_add_preset_save">Salva</string>
     <string name="quick_add_preset_unlock">Sblocca OpenTodo per scegliere spazi, progetti o etichette.</string>
+    <string name="widget_habit">Abitudine</string>
+    <string name="widget_habit_description">Segui un\'abitudine e spuntala oggi</string>
+    <string name="widget_habit_pick">Scegli un\'abitudine</string>
+    <string name="widget_habit_choose">Scegli un\'abitudine.</string>
+    <string name="widget_habit_none">Nessuna abitudine attiva.</string>
+    <string name="widget_habit_unlock">Sblocca OpenTodo per scegliere un\'abitudine.</string>
+    <string name="widget_habit_locked">Bloccato · serie di %1$dg</string>
+    <string name="widget_habit_streak">Serie di %1$dg</string>
+    <string name="widget_habit_done_today">Fatto oggi</string>
+    <string name="widget_habit_check">Spunta: %1$s</string>
+    <string name="widget_habit_uncheck">Annulla spunta: %1$s</string>
+    <string name="widget_habits">Abitudini</string>
+    <string name="widget_habits_description">Tutte le abitudini attive con stato di oggi e serie</string>
+    <string name="widget_habits_locked">Bloccato · Abitudini: %1$d</string>
+    <string name="widget_habit_server_update">Aggiorna il tuo server OpenTodo per i widget delle abitudini.</string>
 </resources>

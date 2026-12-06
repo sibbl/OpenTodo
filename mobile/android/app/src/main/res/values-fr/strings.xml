@@ -138,4 +138,19 @@
     <string name="quick_add_preset_default">Par défaut</string>
     <string name="quick_add_preset_save">Enregistrer</string>
     <string name="quick_add_preset_unlock">Déverrouillez OpenTodo pour choisir des espaces, projets ou étiquettes.</string>
+    <string name="widget_habit">Habitude</string>
+    <string name="widget_habit_description">Suivre une habitude et la valider aujourd\'hui</string>
+    <string name="widget_habit_pick">Choisir une habitude</string>
+    <string name="widget_habit_choose">Choisissez une habitude.</string>
+    <string name="widget_habit_none">Aucune habitude active.</string>
+    <string name="widget_habit_unlock">Déverrouillez OpenTodo pour choisir une habitude.</string>
+    <string name="widget_habit_locked">Verrouillé · série de %1$dj</string>
+    <string name="widget_habit_streak">Série de %1$dj</string>
+    <string name="widget_habit_done_today">Fait aujourd\'hui</string>
+    <string name="widget_habit_check">Valider : %1$s</string>
+    <string name="widget_habit_uncheck">Annuler : %1$s</string>
+    <string name="widget_habits">Habitudes</string>
+    <string name="widget_habits_description">Toutes vos habitudes actives avec validation du jour et série</string>
+    <string name="widget_habits_locked">Verrouillé · Habitudes : %1$d</string>
+    <string name="widget_habit_server_update">Mettez à jour votre serveur OpenTodo pour les widgets d\'habitudes.</string>
 </resources>

@@ -138,4 +138,19 @@
     <string name="quick_add_preset_default">Varsayılan</string>
     <string name="quick_add_preset_save">Kaydet</string>
     <string name="quick_add_preset_unlock">Çalışma alanı, proje veya etiket seçmek için OpenTodo\'nun kilidini açın.</string>
+    <string name="widget_habit">Alışkanlık</string>
+    <string name="widget_habit_description">Bir alışkanlığı takip edin ve bugün işaretleyin</string>
+    <string name="widget_habit_pick">Bir alışkanlık seç</string>
+    <string name="widget_habit_choose">Bir alışkanlık seçin.</string>
+    <string name="widget_habit_none">Henüz etkin alışkanlık yok.</string>
+    <string name="widget_habit_unlock">Alışkanlık seçmek için OpenTodo\'nun kilidini açın.</string>
+    <string name="widget_habit_locked">Kilitli · %1$dg seri</string>
+    <string name="widget_habit_streak">%1$dg seri</string>
+    <string name="widget_habit_done_today">Bugün tamamlandı</string>
+    <string name="widget_habit_check">İşaretle: %1$s</string>
+    <string name="widget_habit_uncheck">İşareti kaldır: %1$s</string>
+    <string name="widget_habits">Alışkanlıklar</string>
+    <string name="widget_habits_description">Bugünkü durum ve seriyle tüm etkin alışkanlıkların</string>
+    <string name="widget_habits_locked">Kilitli · Alışkanlıklar: %1$d</string>
+    <string name="widget_habit_server_update">Alışkanlık araç takımları için OpenTodo sunucunu güncelle.</string>
 </resources>
