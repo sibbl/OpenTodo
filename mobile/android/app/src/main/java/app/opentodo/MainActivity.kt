@@ -287,6 +287,8 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
         if (started) {
             val status = org.json.JSONObject.quote(PinnedNotification.statusSummary(this))
             web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($status)", null)
+            val status = org.json.JSONObject.quote(NotificationActions.statusSummary(this))
+            web.evaluateJavascript("window.__opentodoNotifActionsUpdate && window.__opentodoNotifActionsUpdate($status)", null)
         }
     }
 
@@ -1084,6 +1086,8 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
 
     override fun openPinnedView() {
         startActivity(Intent(this, PinnedNotificationActivity::class.java))
+    override fun openNotificationActions() {
+        startActivity(Intent(this, NotificationActionsActivity::class.java))
     }
 
     /** One link screen at a time; a device where nothing answers the link has no distributor to ask. */
