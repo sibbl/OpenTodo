@@ -70,7 +70,18 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        create("debugRelease") {
+            // Release-optimized (R8 + non-debuggable ART AOT) APK installed under app.opentodo.debug
+            // with the debug keystore so it replaces the local debug APK in place.
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug-release"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
+
+    sourceSets.getByName("debugRelease").res.srcDirs("src/debug/res")
 
     buildFeatures {
         buildConfig = true

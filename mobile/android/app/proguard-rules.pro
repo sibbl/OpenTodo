@@ -9,3 +9,9 @@
     java.lang.String getId();
     java.lang.String getName();
 }
+
+# ContractJson.toJsonValue serializes generated contract DTOs via toJson() / getWire().
+-keepclassmembers class app.opentodo.contract.** {
+    *** toJson();
+    *** getWire();
+}
