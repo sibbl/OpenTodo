@@ -1,0 +1,1 @@
+- **Android Quick Add widget and shortcut presets.** Configure Quick Add widgets and home-screen shortcuts with a custom title, workspace, project, labels, priority, due date, and preset text.
