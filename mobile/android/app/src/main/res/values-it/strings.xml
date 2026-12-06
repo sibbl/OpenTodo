@@ -119,4 +119,10 @@
     <string name="widget_menu_refreshing">Aggiornamento widget…</string>
     <string name="widget_menu_configure">Impostazioni widget</string>
     <string name="widget_menu_open">Apri in OpenTodo</string>
+    <string name="channel_pinned_view">Vista fissata</string>
+    <string name="pinned_view_title">Vista fissata</string>
+    <string name="pinned_view_enable">Mostra notifica fissata</string>
+    <string name="pinned_view_choose">Scegli vista</string>
+    <string name="pinned_view_configure">Configura vista fissata</string>
+    <string name="pinned_view_locked">%1$d attività (bloccato)</string>
 </resources>

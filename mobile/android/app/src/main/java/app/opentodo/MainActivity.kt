@@ -432,6 +432,7 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
             bridge?.let { b -> frame?.attach(b, server) { web } }
             HiddenRun.schedulePeriodic(this)
             QuickAddNotification.restore(this)
+            PinnedNotification.restore(this)
         }
         if (!replay) return
         val share = pendingShare

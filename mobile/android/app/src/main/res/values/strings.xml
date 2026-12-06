@@ -119,4 +119,10 @@
     <string name="widget_menu_refreshing">Refreshing widget…</string>
     <string name="widget_menu_configure">Widget settings</string>
     <string name="widget_menu_open">Open in OpenTodo</string>
+    <string name="channel_pinned_view">Pinned view</string>
+    <string name="pinned_view_title">Pinned view</string>
+    <string name="pinned_view_enable">Show pinned notification</string>
+    <string name="pinned_view_choose">Choose view</string>
+    <string name="pinned_view_configure">Configure pinned view</string>
+    <string name="pinned_view_locked">%1$d tasks (locked)</string>
 </resources>

@@ -1,0 +1,10 @@
+# Design
+
+## Decisions
+
+- **D1 — Data & privacy.** `PinnedNotification` reads only the last `publishWidget` JSON (`WidgetModel`) and `WidgetPending` in `Prefs`, making zero network requests. When `locked == true`, it shows only counts and never exposes task titles, project names, or completion controls.
+- **D2 — Compact + interactive expanded UI.** Uses `NotificationCompat.DecoratedCustomViewStyle()` on a silent, ongoing channel (`pinned-view`, `IMPORTANCE_LOW`, no sound/vibration, no badge):
+  - Collapsed (`notification_pinned_compact.xml`): view title, pill count badge, top task preview (1 line) and a `+` quick-add button.
+  - Expanded (`notification_pinned_expanded.xml`): header with view title, count pill, `+` quick-add button, and settings/configure button, followed by up to 5 task rows (`notification_pinned_row.xml`) with priority completion circle (`PinnedNotificationReceiver`, action `ACTION_COMPLETE` -> `WidgetStore.complete`, which optimistically hides the row, redraws the notification and widgets immediately, and enqueues `HiddenRun`) and tappable body opening `/?task=<id>`. A footer shows `+ N more` when more tasks exist.
+- **D3 — Native Kit configuration & entry points.** `PinnedNotificationActivity` uses `ProvideKit` + `KitTheme` + `Sheet` so it matches OpenTodo's own UI in light and dark mode. It lets the user toggle the pinned notification on/off (asking for `POST_NOTIFICATIONS` on Android 13+ when needed) and choose between Today, Upcoming, Inbox, or any published Project. Configuration is stored per-device in `Prefs.pinnedView` (never synced). Accessible via the notification's configure icon, a Quick Settings Tile (`PinnedViewTileService`), Android App Preferences (`APPLICATION_PREFERENCES`), and `ACTION_CREATE_SHORTCUT`.
+- **D4 — Lifecycle & data model.** `WidgetStore.redraw` refreshes the pinned notification whenever widget data or completions change; `WidgetStore.clear` cancels it; `BootReceiver` and `MainActivity` call `PinnedNotification.restore`. No server, op-log, bridge contract, permission, or dependency change.

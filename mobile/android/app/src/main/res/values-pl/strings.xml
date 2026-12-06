@@ -121,4 +121,10 @@
     <string name="widget_menu_refreshing">Odświeżanie widżetu…</string>
     <string name="widget_menu_configure">Ustawienia widżetu</string>
     <string name="widget_menu_open">Otwórz w OpenTodo</string>
+    <string name="channel_pinned_view">Przypięty widok</string>
+    <string name="pinned_view_title">Przypięty widok</string>
+    <string name="pinned_view_enable">Pokaż przypięte powiadomienie</string>
+    <string name="pinned_view_choose">Wybierz widok</string>
+    <string name="pinned_view_configure">Skonfiguruj przypięty widok</string>
+    <string name="pinned_view_locked">%1$d zadań (zablokowano)</string>
 </resources>

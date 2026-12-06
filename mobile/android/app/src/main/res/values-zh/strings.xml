@@ -118,4 +118,10 @@
     <string name="widget_menu_refreshing">正在刷新小组件…</string>
     <string name="widget_menu_configure">小组件设置</string>
     <string name="widget_menu_open">在 OpenTodo 中打开</string>
+    <string name="channel_pinned_view">固定视图</string>
+    <string name="pinned_view_title">固定视图</string>
+    <string name="pinned_view_enable">显示固定通知</string>
+    <string name="pinned_view_choose">选择视图</string>
+    <string name="pinned_view_configure">配置固定视图</string>
+    <string name="pinned_view_locked">%1$d 项任务（已锁定）</string>
 </resources>
