@@ -7,7 +7,8 @@ import { db } from './db'
 import { occurrenceId } from './ids'
 import { completeTask, createTask, mutate, resetDeviceId } from './ops'
 import { addReminder } from './reminders'
-import { afterFirstSync, applyReminderAction, handleShellUrl, reminderActionsApplied, reminderActionsFailed, shellUrlAction, takeQuickAddPrefill } from './shellActions'
+import { afterFirstSync, applyReminderAction, handleShellUrl, reminderActionsApplied, reminderActionsFailed, shellUrlAction, takeQuickAddPrefill, takeQuickAddPreset } from './shellActions'
+import { currentWorkspaceId, storeWorkspaces } from './workspaces'
 import type { Op } from './types'
 
 beforeEach(async () => {
@@ -303,5 +304,21 @@ describe('shell address actions', () => {
     expect(takeQuickAddPrefill()).toBeNull()
     expect(location.search).toBe('')
     expect(await db.tasks.count()).toBe(0)
+  })
+
+  it('add with preset parameters switches workspace and stores structured defaults (android-quick-add-presets D4)', async () => {
+    await storeWorkspaces([
+      { id: 'w-def', name: 'Personal', icon: '', color: '', default: true, role: 'owner', ownerId: 'u1', members: [], groups: [] },
+      { id: 'w-work', name: 'Work', icon: '', color: '', default: false, role: 'owner', ownerId: 'u1', members: [], groups: [] },
+    ])
+    history.replaceState(null, '', '/?add=Fix+&workspace=w-work&project=p-api&label=l1&label=l2&priority=1&due=today')
+    let opened = 0
+    const action = await handleShellUrl(() => { opened++; return true })
+    expect(action).toEqual({ kind: 'add', text: 'Fix ', workspace: 'w-work', project: 'p-api', labels: ['l1', 'l2'], priority: 1, due: 'today' })
+    expect(opened).toBe(1)
+    expect(await currentWorkspaceId()).toBe('w-work')
+    expect(takeQuickAddPreset()).toEqual({ text: 'Fix ', workspace: 'w-work', project: 'p-api', labels: ['l1', 'l2'], priority: 1, due: 'today' })
+    expect(takeQuickAddPreset()).toBeNull()
+    expect(location.search).toBe('')
   })
 })
