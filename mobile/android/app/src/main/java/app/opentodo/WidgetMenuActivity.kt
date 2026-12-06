@@ -145,6 +145,7 @@ class WidgetMenuActivity : ComponentActivity() {
         val manager = AppWidgetManager.getInstance(this)
         val info = if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) manager.getAppWidgetInfo(widgetId) else null
         val configureComponent: ComponentName? = info?.configure?.takeIf { it.packageName == packageName }
+        val hasSettings = configureComponent != null || (info != null && info.provider.packageName == packageName)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = Prefs(this)
@@ -164,7 +165,7 @@ class WidgetMenuActivity : ComponentActivity() {
                         WidgetMenuPopover(
                             title = title,
                             subtitle = updatedText,
-                            actions = WidgetMenu.actions(configureComponent != null),
+                            actions = WidgetMenu.actions(hasSettings),
                             anchor = anchorBounds,
                             onDismiss = { finish() },
                             onAction = { action ->
@@ -179,14 +180,16 @@ class WidgetMenuActivity : ComponentActivity() {
                                         finish()
                                     }
                                     WidgetMenu.Action.CONFIGURE -> {
-                                        configureComponent?.let { cmp ->
-                                            startActivity(
-                                                Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
-                                                    .setComponent(cmp)
-                                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                            )
-                                        }
+                                        val target = configureComponent?.let { cmp ->
+                                            Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                                                .setComponent(cmp)
+                                                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        } ?: if (info != null && info.provider.packageName == packageName) {
+                                            WidgetThemeActivity.intent(this@WidgetMenuActivity, widgetId)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        } else null
+                                        target?.let { startActivity(it) }
                                         finish()
                                     }
                                     WidgetMenu.Action.OPEN -> {

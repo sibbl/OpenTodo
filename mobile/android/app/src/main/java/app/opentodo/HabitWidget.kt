@@ -34,6 +34,7 @@ class HabitWidget : AppWidgetProvider() {
         for (id in ids) {
             prefs.setWidgetHabit(id, null)
             prefs.setWidgetHabitTiny(id, false)
+            prefs.setWidgetTheme(id, WidgetTheme.SYSTEM)
         }
     }
 
@@ -141,6 +142,7 @@ class HabitWidget : AppWidgetProvider() {
                     SizeMode.LARGE -> R.layout.widget_habit_large
                 }
                 val v = RemoteViews(context.packageName, layout)
+                WidgetTheme.applySingleHabit(v, prefs.widgetTheme(id), hasMessage = mode == SizeMode.LARGE)
 
                 val title = when {
                     habit?.title != null -> habit.title
@@ -260,6 +262,11 @@ class HabitWidget : AppWidgetProvider() {
 class HabitsListWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)
 
+    override fun onDeleted(context: Context, ids: IntArray) {
+        val prefs = Prefs(context)
+        for (id in ids) prefs.setWidgetTheme(id, WidgetTheme.SYSTEM)
+    }
+
     companion object {
         fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val prefs = Prefs(context)
@@ -283,6 +290,7 @@ class HabitsListWidget : AppWidgetProvider() {
             }
             for (id in ids) {
                 val v = RemoteViews(context.packageName, R.layout.widget_habits_list)
+                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title, hasAdd = false, moreId = R.id.more)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/habits", 185))
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_habits), "/habits", "/habits"))
                 v.setTextViewText(R.id.count, countText)
@@ -305,18 +313,24 @@ class HabitsListWidget : AppWidgetProvider() {
 
 /** Fills [HabitsListWidget]'s scrollable list from the stored publication. */
 class HabitsListService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = HabitsListFactory(applicationContext)
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        HabitsListFactory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
 }
 
-internal class HabitsListFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
+internal class HabitsListFactory(
+    private val context: Context,
+    private val widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+) : RemoteViewsService.RemoteViewsFactory {
     private var habits: List<HabitModel.Habit> = emptyList()
     private var canCheck = false
+    private var theme = WidgetTheme.SYSTEM
 
     override fun onCreate() {}
     override fun onDestroy() {}
 
     override fun onDataSetChanged() {
         val prefs = Prefs(context)
+        theme = prefs.widgetTheme(widgetId)
         val model = HabitModel.parse(prefs.widget)
         if (model == null || model.locked) {
             habits = emptyList()
@@ -343,6 +357,7 @@ internal class HabitsListFactory(private val context: Context) : RemoteViewsServ
         return RemoteViews(context.packageName, R.layout.widget_habit_list_row).apply {
             setTextViewText(R.id.title, title)
             setTextViewText(R.id.subtitle, HabitWidget.subtitle(context, habit, compact = false))
+            WidgetTheme.applyHabitRow(this, theme)
             setOnClickFillInIntent(R.id.body, WidgetAction.fillOpenHabit(habit.id))
             setImageViewResource(R.id.check, HabitWidget.checkDrawable(habit))
             if (canCheck) {

@@ -209,7 +209,7 @@ class TodayWidget : AppWidgetProvider() {
             }
             for (id in ids) {
                 val v = RemoteViews(context.packageName, R.layout.widget_today)
-                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title)
+                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title, hasAdd = true, moreId = R.id.more)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/today", 100))
                 v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_today), "/today"))
@@ -307,7 +307,7 @@ class UpcomingWidget : AppWidgetProvider() {
             }
             for (id in ids) {
                 val v = RemoteViews(context.packageName, R.layout.widget_upcoming)
-                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title)
+                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title, hasAdd = true, moreId = R.id.more)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/upcoming", 110))
                 v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_upcoming), "/upcoming"))
@@ -399,7 +399,7 @@ class InboxWidget : AppWidgetProvider() {
             }
             for (id in ids) {
                 val v = RemoteViews(context.packageName, R.layout.widget_inbox)
-                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title)
+                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title, hasAdd = true, moreId = R.id.more)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/inbox", 160))
                 v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_inbox), "/inbox"))
@@ -492,7 +492,7 @@ class ProjectWidget : AppWidgetProvider() {
                     else -> context.getString(R.string.widget_project_empty)
                 }
                 val v = RemoteViews(context.packageName, R.layout.widget_project)
-                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.pick)
+                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.pick, hasAdd = true, moreId = R.id.more)
                 val title = project?.name ?: context.getString(R.string.widget_project)
                 v.setTextViewText(R.id.pick, title)
                 v.setContentDescription(R.id.pick, context.getString(R.string.widget_project_pick_label, title))

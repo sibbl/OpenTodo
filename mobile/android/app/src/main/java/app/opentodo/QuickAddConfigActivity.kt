@@ -108,10 +108,13 @@ class QuickAddConfigActivity : ComponentActivity() {
                         onDispose { sp.unregisterOnSharedPreferenceChangeListener(listener) }
                     }
                     val model = remember(rawWidget) { WidgetModel.parse(rawWidget) }
+                    var widgetTheme by remember { mutableStateOf(if (!shortcutMode) prefs.widgetTheme(widgetId) else WidgetTheme.SYSTEM) }
                     ProvideKit(theme) {
                         QuickAddConfigSheet(
                             model = model,
                             initial = existing,
+                            widgetTheme = if (!shortcutMode) widgetTheme else null,
+                            onWidgetThemeChange = { widgetTheme = it },
                             onDismiss = { finish() },
                             onSave = { preset ->
                                 if (shortcutMode) {
@@ -129,6 +132,7 @@ class QuickAddConfigActivity : ComponentActivity() {
                                     setResult(RESULT_OK, out)
                                 } else {
                                     prefs.setWidgetQuickAdd(widgetId, if (preset.isEmpty()) null else preset.toJson())
+                                    prefs.setWidgetTheme(widgetId, widgetTheme)
                                     QuickAddWidget.draw(this@QuickAddConfigActivity, manager, intArrayOf(widgetId))
                                     setResult(RESULT_OK, widgetResult())
                                 }
@@ -150,6 +154,8 @@ private enum class ConfigSubPage { MAIN, WORKSPACE, PROJECT, LABELS }
 private fun QuickAddConfigSheet(
     model: WidgetModel?,
     initial: QuickAddPreset?,
+    widgetTheme: WidgetTheme?,
+    onWidgetThemeChange: (WidgetTheme) -> Unit,
     onDismiss: () -> Unit,
     onSave: (QuickAddPreset) -> Unit,
 ) {
@@ -280,6 +286,13 @@ private fun QuickAddConfigSheet(
         ) {
             when (subPage) {
                 ConfigSubPage.MAIN -> {
+                    if (widgetTheme != null) {
+                        WidgetThemeSelector(
+                            selected = widgetTheme,
+                            onSelect = onWidgetThemeChange,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                    }
                     if (noticeText != null) {
                         Box(
                             Modifier

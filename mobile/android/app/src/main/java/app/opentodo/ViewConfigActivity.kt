@@ -100,12 +100,16 @@ class ViewConfigActivity : ComponentActivity() {
                     }
                     val model = remember(rawWidget) { WidgetModel.parse(rawWidget) }
                     ProvideKit(theme) {
+                        var widgetTheme by remember { mutableStateOf(prefs.widgetTheme(widgetId)) }
                         ViewConfigSheet(
                             initial = initial,
                             model = model,
+                            widgetTheme = widgetTheme,
+                            onWidgetThemeChange = { widgetTheme = it },
                             onDismiss = { finish() },
                             onSave = { cfg ->
                                 prefs.setWidgetView(widgetId, cfg.toJson())
+                                prefs.setWidgetTheme(widgetId, widgetTheme)
                                 ViewWidget.draw(this@ViewConfigActivity, manager, intArrayOf(widgetId))
                                 setResult(RESULT_OK, result())
                                 finish()
@@ -134,6 +138,8 @@ class ViewConfigActivity : ComponentActivity() {
 private fun ViewConfigSheet(
     initial: ViewWidgetConfig,
     model: WidgetModel?,
+    widgetTheme: WidgetTheme,
+    onWidgetThemeChange: (WidgetTheme) -> Unit,
     onDismiss: () -> Unit,
     onSave: (ViewWidgetConfig) -> Unit,
 ) {
@@ -187,6 +193,11 @@ private fun ViewConfigSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 18.dp),
         ) {
+            WidgetThemeSelector(
+                selected = widgetTheme,
+                onSelect = onWidgetThemeChange,
+            )
+            Spacer(Modifier.height(14.dp))
             BasicText(
                 text = stringResource(R.string.widget_view_workspace),
                 style = kit.text(Tokens.Type.META, "muted"),

@@ -110,6 +110,7 @@ class HabitPickActivity : ComponentActivity() {
                     val model = remember(rawWidget) { HabitModel.parse(rawWidget) }
                     val habits = remember(model) { model?.pickable().orEmpty() }
                     var showTiny by remember { mutableStateOf(prefs.widgetHabitTiny(widgetId)) }
+                    var widgetTheme by remember { mutableStateOf(prefs.widgetTheme(widgetId)) }
                     val emptyMessage = when {
                         model?.locked == true -> getString(R.string.widget_habit_unlock)
                         model != null -> getString(R.string.widget_habit_none)
@@ -120,6 +121,15 @@ class HabitPickActivity : ComponentActivity() {
                             habits = habits,
                             chosenId = chosen,
                             showTiny = showTiny,
+                            widgetTheme = widgetTheme,
+                            onWidgetThemeChange = { next ->
+                                widgetTheme = next
+                                prefs.setWidgetTheme(widgetId, next)
+                                if (chosen != null) {
+                                    HabitWidget.draw(this@HabitPickActivity, manager, intArrayOf(widgetId))
+                                    setResult(RESULT_OK, result())
+                                }
+                            },
                             onToggleTiny = { next ->
                                 showTiny = next
                                 if (chosen != null) {
@@ -133,6 +143,7 @@ class HabitPickActivity : ComponentActivity() {
                             onPick = { habit ->
                                 prefs.setWidgetHabit(widgetId, habit.id)
                                 prefs.setWidgetHabitTiny(widgetId, showTiny)
+                                prefs.setWidgetTheme(widgetId, widgetTheme)
                                 HabitWidget.draw(this@HabitPickActivity, manager, intArrayOf(widgetId))
                                 setResult(RESULT_OK, result())
                                 finish()
@@ -162,6 +173,8 @@ private fun HabitPickSheet(
     habits: List<HabitModel.Habit>,
     chosenId: String?,
     showTiny: Boolean,
+    widgetTheme: WidgetTheme,
+    onWidgetThemeChange: (WidgetTheme) -> Unit,
     onToggleTiny: (Boolean) -> Unit,
     emptyMessage: String,
     onDismiss: () -> Unit,
@@ -189,11 +202,16 @@ private fun HabitPickSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 480.dp)
+                .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 18.dp),
         ) {
+            WidgetThemeSelector(
+                selected = widgetTheme,
+                onSelect = onWidgetThemeChange,
+            )
+            Spacer(Modifier.height(14.dp))
             if (habits.isEmpty()) {
                 val boxShape = RoundedCornerShape(Tokens.Radius.CARD.dp)
                 Box(

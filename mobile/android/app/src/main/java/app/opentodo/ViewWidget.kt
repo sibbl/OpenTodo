@@ -73,7 +73,10 @@ class ViewWidget : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val prefs = Prefs(context)
-        for (id in ids) prefs.setWidgetView(id, null)
+        for (id in ids) {
+            prefs.setWidgetView(id, null)
+            prefs.setWidgetTheme(id, WidgetTheme.SYSTEM)
+        }
     }
 
     companion object {
@@ -138,6 +141,7 @@ class ViewWidget : AppWidgetProvider() {
                 }
 
                 val v = RemoteViews(context.packageName, R.layout.widget_view)
+                WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.pick, hasAdd = true, moreId = R.id.more)
                 v.setTextViewText(R.id.pick, title)
                 v.setTextViewText(R.id.count, count?.toString() ?: "")
                 v.setTextViewText(R.id.updated, updatedText)
@@ -196,7 +200,7 @@ internal class ViewListFactory(private val context: Context, private val widgetI
         monthDay = TodayWidget.monthDay()
         dayHeading = TodayWidget.weekdayMonthDay()
         today = model?.logicalToday() ?: LocalDate.now()
-        style = WidgetRows.Style.of(model)
+        style = WidgetRows.Style.of(model, prefs.widgetTheme(widgetId))
     }
 
     override fun getCount(): Int = items.size
@@ -216,18 +220,21 @@ internal class ViewListFactory(private val context: Context, private val widgetI
             context,
             context.getString(if (item.group == WidgetModel.Group.EARLIER) R.string.widget_earlier else R.string.widget_today),
             null,
+            style.theme,
         )
         is WidgetModel.Item.Day -> WidgetRows.heading(
             context,
             TodayWidget.dayHeading(item.date, today, context.getString(R.string.widget_tomorrow), dayHeading),
             null,
+            style.theme,
         )
         is WidgetModel.Item.More -> WidgetRows.heading(
             context,
             context.getString(R.string.widget_more, item.count),
             moreFillIn(config),
+            style.theme,
         )
-        null -> WidgetRows.heading(context, "", null)
+        null -> WidgetRows.heading(context, "", null, style.theme)
     }
 
     private fun moreFillIn(cfg: ViewWidgetConfig): Intent = when (cfg.view) {

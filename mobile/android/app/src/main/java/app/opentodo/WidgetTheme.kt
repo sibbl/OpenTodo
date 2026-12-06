@@ -181,6 +181,21 @@ enum class WidgetTheme(val wire: String) {
                 for (id in labelIds) v.setTextColor(id, p.muted)
             }
         }
+
+        /** Themes a single Habit widget (compact, wide, or large) when overriding SYSTEM. */
+        fun applySingleHabit(v: RemoteViews, theme: WidgetTheme, hasMessage: Boolean) {
+            val p = applySurface(v, R.id.habit_root, theme) ?: return
+            v.setTextColor(R.id.habit_title, p.text)
+            v.setTextColor(R.id.habit_subtitle, p.accent)
+            if (hasMessage) v.setTextColor(R.id.habit_message, p.muted)
+        }
+
+        /** Themes one row of the Habits list widget when overriding SYSTEM. */
+        fun applyHabitRow(v: RemoteViews, theme: WidgetTheme) {
+            val p = theme.palette() ?: return
+            v.setTextColor(R.id.title, p.text)
+            v.setTextColor(R.id.subtitle, p.muted)
+        }
     }
 }
 
