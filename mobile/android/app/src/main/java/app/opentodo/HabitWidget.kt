@@ -284,6 +284,7 @@ class HabitsListWidget : AppWidgetProvider() {
             for (id in ids) {
                 val v = RemoteViews(context.packageName, R.layout.widget_habits_list)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/habits", 185))
+                v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_habits), "/habits", "/habits"))
                 v.setTextViewText(R.id.count, countText)
                 v.setTextViewText(R.id.updated, model?.let { context.getString(R.string.widget_updated, DateFormat.getTimeFormat(context).format(it.updatedAt)) } ?: "")
                 v.setTextViewText(R.id.message, message)

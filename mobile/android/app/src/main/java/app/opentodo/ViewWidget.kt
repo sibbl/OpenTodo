@@ -143,7 +143,18 @@ class ViewWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.updated, updatedText)
                 v.setTextViewText(R.id.message, message)
                 v.setOnClickPendingIntent(R.id.header, ViewConfigActivity.pending(context, id))
-                v.setOnClickPendingIntent(R.id.add, WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
+                val quickAddPath = QuickAddPreset(
+                    workspaceId = cfg.workspaceId,
+                    projectId = if (cfg.view == ViewWidgetConfig.Kind.PROJECT) cfg.projectId else null,
+                ).path()
+                v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, quickAddPath, 2200 + id))
+                val openPath = when (cfg.view) {
+                    ViewWidgetConfig.Kind.TODAY -> "/today"
+                    ViewWidgetConfig.Kind.UPCOMING -> "/upcoming"
+                    ViewWidgetConfig.Kind.INBOX -> "/inbox"
+                    ViewWidgetConfig.Kind.PROJECT -> cfg.projectId?.let { "/project/" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "/today"
+                }
+                v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, title, openPath))
                 val service = Intent(context, ViewListService::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                     .setData(Uri.parse("opentodo-widget-view:$id"))
