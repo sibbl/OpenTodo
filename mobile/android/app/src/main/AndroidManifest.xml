@@ -128,10 +128,54 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <!-- android-quick-add-overlay D1: floating 1:1 in-app quick-add sheet over the Home Screen without loading MainActivity. -->
+        <activity
+            android:name=".QuickAddOverlayActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenTodo.Picker"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
+        <!-- android-pinned-view-notification: native sheet to configure the pinned interactive view
+             notification. Reached from the notification's settings button, the Quick Settings tile,
+             system App Info -> Additional settings, or a launcher shortcut. -->
+        <activity
+            android:name=".PinnedNotificationActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/pinned_view_title"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenTodo.Picker">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".PinnedViewTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="@string/pinned_view_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <receiver android:name=".FocusEndReceiver" android:exported="false" />
         <receiver android:name=".NotificationActionReceiver" android:exported="false" />
         <receiver android:name=".QuickAddReceiver" android:exported="false" />
+        <receiver android:name=".PinnedNotificationReceiver" android:exported="false" />
         <receiver android:name=".GeofenceReceiver" android:exported="false" />
         <!-- shell-push D2: the distributor's answers and messages. Exported, as UnifiedPush needs
              (the distributor is another app, and there is no permission to ask of it): every

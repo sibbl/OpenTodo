@@ -178,6 +178,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("quickAddReply", false)
         set(v) = p.edit().putBoolean("quickAddReply", v).apply()
 
+    /** Pinned interactive view notification configuration (android-pinned-view-notification D3); null when off. */
+    var pinnedView: String?
+        get() = p.getString("pinnedView", null)
+        set(v) = p.edit().apply { if (v == null) remove("pinnedView") else putString("pinnedView", v) }.apply()
+
     /** The account key, AES-GCM encrypted under the biometric Keystore key: base64 iv and ciphertext. */
     var wrappedKey: Pair<String, String>?
         get() {

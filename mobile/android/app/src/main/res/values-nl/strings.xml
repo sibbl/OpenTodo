@@ -119,4 +119,10 @@
     <string name="widget_menu_refreshing">Widget wordt vernieuwd…</string>
     <string name="widget_menu_configure">Widgetinstellingen</string>
     <string name="widget_menu_open">Openen in OpenTodo</string>
+    <string name="channel_pinned_view">Vastgezette weergave</string>
+    <string name="pinned_view_title">Vastgezette weergave</string>
+    <string name="pinned_view_enable">Vastgezette melding tonen</string>
+    <string name="pinned_view_choose">Weergave kiezen</string>
+    <string name="pinned_view_configure">Vastgezette weergave instellen</string>
+    <string name="pinned_view_locked">%1$d taken (vergrendeld)</string>
 </resources>

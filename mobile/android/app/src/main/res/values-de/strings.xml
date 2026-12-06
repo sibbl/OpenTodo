@@ -119,4 +119,10 @@
     <string name="widget_menu_refreshing">Widget wird aktualisiert…</string>
     <string name="widget_menu_configure">Widget-Einstellungen</string>
     <string name="widget_menu_open">In OpenTodo öffnen</string>
+    <string name="channel_pinned_view">Angepinnte Ansicht</string>
+    <string name="pinned_view_title">Angepinnte Ansicht</string>
+    <string name="pinned_view_enable">Angepinnte Benachrichtigung anzeigen</string>
+    <string name="pinned_view_choose">Ansicht wählen</string>
+    <string name="pinned_view_configure">Angepinnte Ansicht einrichten</string>
+    <string name="pinned_view_locked">%1$d Aufgaben (gesperrt)</string>
 </resources>

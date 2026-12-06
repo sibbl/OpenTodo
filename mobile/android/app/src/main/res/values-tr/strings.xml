@@ -119,4 +119,10 @@
     <string name="widget_menu_refreshing">Widget yenileniyor…</string>
     <string name="widget_menu_configure">Widget ayarları</string>
     <string name="widget_menu_open">OpenTodo’da aç</string>
+    <string name="channel_pinned_view">Sabitlenen görünüm</string>
+    <string name="pinned_view_title">Sabitlenen görünüm</string>
+    <string name="pinned_view_enable">Sabitlenen bildirimi göster</string>
+    <string name="pinned_view_choose">Görünüm seç</string>
+    <string name="pinned_view_configure">Sabitlenen görünümü yapılandır</string>
+    <string name="pinned_view_locked">%1$d görev (kilitli)</string>
 </resources>

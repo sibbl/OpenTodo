@@ -119,4 +119,10 @@
     <string name="widget_menu_refreshing">Actualisation du widget…</string>
     <string name="widget_menu_configure">Paramètres du widget</string>
     <string name="widget_menu_open">Ouvrir dans OpenTodo</string>
+    <string name="channel_pinned_view">Vue épinglée</string>
+    <string name="pinned_view_title">Vue épinglée</string>
+    <string name="pinned_view_enable">Afficher la notification épinglée</string>
+    <string name="pinned_view_choose">Choisir la vue</string>
+    <string name="pinned_view_configure">Configurer la vue épinglée</string>
+    <string name="pinned_view_locked">%1$d tâches (verrouillé)</string>
 </resources>
