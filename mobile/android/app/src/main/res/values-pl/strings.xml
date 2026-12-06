@@ -182,4 +182,8 @@
     <string name="swipe_action_labels">Etykiety</string>
     <string name="swipe_action_duplicate">Duplikuj</string>
     <string name="swipe_action_delete">Usuń</string>
+    <string name="pinned_view_pin_action">Przypnij jako powiadomienie</string>
+    <string name="pinned_view_unpin_action">Odepnij powiadomienie</string>
+    <string name="pinned_view_pinned_toast">Przypięto jako powiadomienie: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Odpięto powiadomienie</string>
 </resources>

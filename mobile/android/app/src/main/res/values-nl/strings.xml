@@ -180,4 +180,8 @@
     <string name="swipe_action_labels">Labels</string>
     <string name="swipe_action_duplicate">Dupliceren</string>
     <string name="swipe_action_delete">Verwijderen</string>
+    <string name="pinned_view_pin_action">Vastzetten als melding</string>
+    <string name="pinned_view_unpin_action">Melding losmaken</string>
+    <string name="pinned_view_pinned_toast">Vastgezet als melding: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Melding losgemaakt</string>
 </resources>

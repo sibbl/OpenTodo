@@ -184,4 +184,8 @@
     <string name="widget_habit_tiny_check">Mini-Version eintragen: %1$s</string>
     <string name="widget_habit_show_tiny">Mini-Gewohnheit-Button</string>
     <string name="widget_habit_show_tiny_desc">Zweiten Button unten rechts für die Mini-Version anzeigen</string>
+    <string name="pinned_view_pin_action">Als Benachrichtigung anpinnen</string>
+    <string name="pinned_view_unpin_action">Benachrichtigung lösen</string>
+    <string name="pinned_view_pinned_toast">Als Benachrichtigung angepinnt: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Benachrichtigung gelöst</string>
 </resources>

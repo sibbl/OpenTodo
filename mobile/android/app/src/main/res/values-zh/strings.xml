@@ -183,4 +183,8 @@
     <string name="widget_habit_tiny_check">记录微习惯版本：%1$s</string>
     <string name="widget_habit_show_tiny">微习惯按钮</string>
     <string name="widget_habit_show_tiny_desc">在右下角显示第二个按钮以记录微习惯版本</string>
+    <string name="pinned_view_pin_action">固定为通知</string>
+    <string name="pinned_view_unpin_action">取消固定通知</string>
+    <string name="pinned_view_pinned_toast">已固定为通知：%1$s</string>
+    <string name="pinned_view_unpinned_toast">已取消固定通知</string>
 </resources>

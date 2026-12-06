@@ -184,4 +184,8 @@
     <string name="widget_habit_tiny_check">Valider la version minimale : %1$s</string>
     <string name="widget_habit_show_tiny">Bouton version minimale</string>
     <string name="widget_habit_show_tiny_desc">Afficher un second bouton en bas à droite pour la version minimale</string>
+    <string name="pinned_view_pin_action">Épingler en notification</string>
+    <string name="pinned_view_unpin_action">Désépingler la notification</string>
+    <string name="pinned_view_pinned_toast">Épinglée en notification : %1$s</string>
+    <string name="pinned_view_unpinned_toast">Notification désépinglée</string>
 </resources>

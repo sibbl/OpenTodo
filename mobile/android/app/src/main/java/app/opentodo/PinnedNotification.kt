@@ -11,7 +11,9 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 
 /**
  * Configuration of the pinned interactive view notification (android-pinned-view-notification D3).
@@ -21,12 +23,15 @@ data class PinnedViewConfig(
     val enabled: Boolean = false,
     val view: Kind = Kind.TODAY,
     val projectId: String? = null,
+    val viewId: String? = null,
+    val viewName: String? = null,
 ) {
     enum class Kind(val wire: String) {
         TODAY("today"),
         UPCOMING("upcoming"),
         INBOX("inbox"),
         PROJECT("project"),
+        VIEW("view"),
         ;
 
         companion object {
@@ -34,10 +39,19 @@ data class PinnedViewConfig(
         }
     }
 
+    /** Stable identity key matching the current view in the in-app menu (`kind:id`). */
+    fun targetKey(): String = when (view) {
+        Kind.PROJECT -> "project:${projectId ?: ""}"
+        Kind.VIEW -> "view:${viewId ?: ""}"
+        else -> "${view.wire}:"
+    }
+
     fun toJson(): String = JSONObject().apply {
         put("enabled", enabled)
         put("view", view.wire)
         if (!projectId.isNullOrEmpty()) put("projectId", projectId)
+        if (!viewId.isNullOrEmpty()) put("viewId", viewId)
+        if (!viewName.isNullOrEmpty()) put("viewName", viewName)
     }.toString()
 
     /** The web app route opened by tapping the notification header or "+ N more". */
@@ -46,6 +60,7 @@ data class PinnedViewConfig(
         Kind.UPCOMING -> "/upcoming"
         Kind.INBOX -> "/inbox"
         Kind.PROJECT -> projectId?.takeIf { it.isNotEmpty() }?.let { WidgetAction.projectPath(it) } ?: "/projects"
+        Kind.VIEW -> viewId?.takeIf { it.isNotEmpty() }?.let { "/views/" + URLEncoder.encode(it, "UTF-8") } ?: "/views"
     }
 
     companion object {
@@ -54,12 +69,99 @@ data class PinnedViewConfig(
             val o = try { JSONObject(json) } catch (e: Exception) { return PinnedViewConfig() }
             val kind = Kind.fromWire(o.optString("view"))
             val proj = if (o.isNull("projectId")) null else o.optString("projectId").take(200).ifEmpty { null }
+            val vid = if (o.isNull("viewId")) null else o.optString("viewId").take(200).ifEmpty { null }
+            val vname = if (o.isNull("viewName")) null else o.optString("viewName").take(120).ifEmpty { null }
             return PinnedViewConfig(
                 enabled = o.optBoolean("enabled", false),
                 view = kind,
                 projectId = if (kind == Kind.PROJECT) proj else null,
+                viewId = if (kind == Kind.VIEW) vid else null,
+                viewName = if (kind == Kind.VIEW) vname else null,
             )
         }
+    }
+}
+
+/** Device-local snapshot of a saved Custom View published from the WebView. */
+data class SavedViewSnapshot(
+    val id: String,
+    val name: String,
+    val count: Int,
+    val rows: List<WidgetModel.Row>,
+)
+
+/** Parses and merges custom saved view snapshots stored in [Prefs.savedViews]. Pure for tests. */
+object SavedViewsCache {
+    fun parse(json: String?): List<SavedViewSnapshot> {
+        if (json.isNullOrBlank()) return emptyList()
+        val arr = try { JSONArray(json) } catch (e: Exception) { return emptyList() }
+        val out = ArrayList<SavedViewSnapshot>(arr.length().coerceAtMost(40))
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id").take(200).ifEmpty { continue }
+            val name = o.optString("name").take(120).ifEmpty { continue }
+            val rawRows = o.optJSONArray("rows")
+            val rows = ArrayList<WidgetModel.Row>()
+            if (rawRows != null) {
+                for (j in 0 until rawRows.length()) {
+                    val r = rawRows.optJSONObject(j) ?: continue
+                    val rid = r.optString("id").take(200).ifEmpty { continue }
+                    rows += WidgetModel.Row(
+                        id = rid,
+                        title = if (r.isNull("title")) null else r.optString("title").take(200).ifEmpty { null },
+                        time = if (r.isNull("time")) null else r.optString("time").take(20).ifEmpty { null },
+                        date = if (r.isNull("date")) null else r.optString("date").take(10).ifEmpty { null },
+                        project = if (r.isNull("project")) null else r.optString("project").take(80).ifEmpty { null },
+                        priority = r.optInt("priority", 0).coerceIn(0, 4),
+                        overdue = r.optBoolean("overdue", false),
+                    )
+                    if (rows.size >= 30) break
+                }
+            }
+            val count = o.optInt("count", rows.size).coerceAtLeast(rows.size)
+            out += SavedViewSnapshot(id = id, name = name, count = count, rows = rows)
+            if (out.size >= 40) break
+        }
+        return out
+    }
+
+    /** Merges newly published views with existing ones, preserving richer row lists for views not currently open. */
+    fun merge(existingJson: String?, incomingJson: String?): String {
+        val prev = parse(existingJson).associateBy { it.id }
+        val next = parse(incomingJson)
+        if (next.isEmpty()) return existingJson ?: "[]"
+        val merged = JSONArray()
+        for (v in next) {
+            val old = prev[v.id]
+            val useOldRows = v.rows.isEmpty() && v.count == 0 && old != null && old.rows.isNotEmpty()
+            val chosen = if (useOldRows && old != null) old.copy(name = v.name) else v
+            merged.put(
+                JSONObject().apply {
+                    put("id", chosen.id)
+                    put("name", chosen.name)
+                    put("count", chosen.count)
+                    put(
+                        "rows",
+                        JSONArray().apply {
+                            for (r in chosen.rows) {
+                                put(
+                                    JSONObject().apply {
+                                        put("id", r.id)
+                                        if (r.title != null) put("title", r.title)
+                                        if (r.time != null) put("time", r.time)
+                                        if (r.date != null) put("date", r.date)
+                                        if (r.project != null) put("project", r.project)
+                                        put("priority", r.priority)
+                                        put("overdue", r.overdue)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+            )
+        }
+        return merged.toString()
     }
 }
 
@@ -75,7 +177,12 @@ data class PinnedViewSlice(
     companion object {
         const val MAX_ROWS = 5
 
-        fun resolve(config: PinnedViewConfig, model: WidgetModel, pending: Set<String>): PinnedViewSlice = when (config.view) {
+        fun resolve(
+            config: PinnedViewConfig,
+            model: WidgetModel,
+            pending: Set<String>,
+            savedViews: List<SavedViewSnapshot> = emptyList(),
+        ): PinnedViewSlice = when (config.view) {
             PinnedViewConfig.Kind.TODAY -> {
                 val visible = if (model.locked) emptyList() else model.visibleRows(pending)
                 val count = model.visibleCount(pending)
@@ -103,6 +210,18 @@ data class PinnedViewSlice(
                     val count = model.projectCount(project, pending)
                     val shown = visible.take(MAX_ROWS)
                     PinnedViewSlice(count, shown, (count - shown.size).coerceAtLeast(0), upcomingDates = false, projectName = project.name)
+                }
+            }
+            PinnedViewConfig.Kind.VIEW -> {
+                val sv = savedViews.firstOrNull { it.id == config.viewId }
+                if (sv == null) {
+                    PinnedViewSlice(0, emptyList(), 0, upcomingDates = false, projectName = config.viewName, missingProject = config.viewId.isNullOrEmpty())
+                } else {
+                    val visible = if (model.locked) emptyList() else sv.rows.filterNot { it.id in pending }
+                    val hidden = if (model.locked) 0 else sv.rows.count { it.id in pending }
+                    val count = (sv.count - hidden).coerceAtLeast(0)
+                    val shown = visible.take(MAX_ROWS)
+                    PinnedViewSlice(count, shown, (count - shown.size).coerceAtLeast(0), upcomingDates = true, projectName = sv.name)
                 }
             }
         }
@@ -155,34 +274,123 @@ object PinnedNotification {
             PinnedViewConfig.Kind.UPCOMING -> context.getString(R.string.widget_upcoming)
             PinnedViewConfig.Kind.INBOX -> context.getString(R.string.widget_inbox)
             PinnedViewConfig.Kind.PROJECT -> model?.project(cfg.projectId)?.name ?: context.getString(R.string.widget_project)
+            PinnedViewConfig.Kind.VIEW -> {
+                val sv = SavedViewsCache.parse(Prefs(context).savedViews).firstOrNull { it.id == cfg.viewId }
+                sv?.name ?: cfg.viewName ?: context.getString(R.string.pinned_view_title)
+            }
         }
     }
 
+    /** Active target key (`kind:id`) or empty string when disabled, used to label the view menu toggle. */
+    fun activeKey(context: Context): String {
+        val cfg = config(context)
+        return if (cfg.enabled) cfg.targetKey() else ""
+    }
+
     /**
-     * Document-start script for the visible app (`MainActivity`): renders a native-styled
-     * Settings section for Pinned view inside Settings → Notifications and Settings → Capture →
-     * Quick add so the user can configure or toggle it directly from the app.
+     * Document-start script for the visible app (`MainActivity`):
+     * 1) Renders a native-styled Settings section inside Settings → Notifications and Quick add.
+     * 2) Adds a "Pin as notification" / "Unpin notification" item to every view page's `...` menu
+     *    (Today, Upcoming, Inbox, Projects, and Custom Saved Views).
+     * 3) Publishes saved Custom Views + live task rows from IndexedDB/DOM via `publishSavedViews`.
      */
-    fun settingsScript(title: String, buttonLabel: String, status: String): String {
+    fun settingsScript(
+        title: String,
+        buttonLabel: String,
+        status: String,
+        pinLabel: String,
+        unpinLabel: String,
+        activeKey: String,
+    ): String {
         val qTitle = JSONObject.quote(title)
         val qBtn = JSONObject.quote(buttonLabel)
         val qStatus = JSONObject.quote(status)
+        val qPin = JSONObject.quote(pinLabel)
+        val qUnpin = JSONObject.quote(unpinLabel)
+        val qKey = JSONObject.quote(activeKey)
         return """
             (function () {
               if (window.__opentodoPinnedSettings) return;
               window.__opentodoPinnedSettings = true;
               var curStatus = $qStatus;
-              window.__opentodoPinnedUpdate = function (s) {
+              var curKey = $qKey;
+              var lastTrigger = null;
+              document.addEventListener('pointerdown', function (e) {
+                if (e && e.target && e.target.closest) lastTrigger = e.target.closest('button, [role="button"]');
+              }, true);
+              window.__opentodoPinnedUpdate = function (s, key) {
                 curStatus = String(s || '');
+                if (typeof key === 'string') curKey = key;
                 document.querySelectorAll('[data-opentodo-pinned-status]').forEach(function (el) { el.textContent = curStatus; });
               };
-              function shouldShow() {
+              function currentRoute() {
+                var p = (location.pathname || '').replace(/\/+$/, '') || '/';
+                if (p === '/' || p === '/today') return { kind: 'today', id: '', name: '' };
+                if (p === '/upcoming') return { kind: 'upcoming', id: '', name: '' };
+                if (p === '/inbox') return { kind: 'inbox', id: '', name: '' };
+                var mp = p.match(/^\/projects?\/([^\/]+)$/);
+                if (mp && mp[1] !== 'new') return { kind: 'project', id: decodeURIComponent(mp[1]), name: headingText() };
+                var mv = p.match(/^\/views\/([^\/]+)$/);
+                if (mv && mv[1] !== 'new') return { kind: 'view', id: decodeURIComponent(mv[1]), name: headingText() };
+                return null;
+              }
+              function headingText() {
+                var h = document.querySelector('main h1, h1');
+                if (!h) return '';
+                var txt = (h.textContent || '').trim();
+                var parts = txt.split(/[›»\/]/);
+                return (parts[parts.length - 1] || txt).trim();
+              }
+              function isPageMenu(menu) {
+                if (!menu || menu.querySelector('[data-opentodo-pin-item]')) return false;
+                if (menu.querySelector('[data-help-screen]')) return true;
+                if (lastTrigger) {
+                  if (lastTrigger.closest('[data-task-id], aside, nav')) return false;
+                  if (lastTrigger.closest('header, [data-page-header]') || lastTrigger.getAttribute('aria-haspopup') === 'menu') return true;
+                }
+                return false;
+              }
+              function mountMenuPin() {
+                var route = currentRoute();
+                if (!route) return;
+                var menus = document.querySelectorAll('[role="menu"]');
+                for (var i = 0; i < menus.length; i++) {
+                  var menu = menus[i];
+                  if (!isPageMenu(menu)) continue;
+                  var sample = menu.querySelector('[role="menuitem"]');
+                  if (!sample || !sample.parentElement) continue;
+                  var targetKey = route.kind + ':' + (route.id || '');
+                  var isPinned = curKey === targetKey;
+                  var btn = document.createElement('button');
+                  btn.type = 'button';
+                  btn.setAttribute('role', 'menuitem');
+                  btn.setAttribute('data-opentodo-pin-item', '1');
+                  btn.className = sample.className;
+                  btn.textContent = isPinned ? $qUnpin : $qPin;
+                  btn.addEventListener('click', (function (r) {
+                    return function (ev) {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      if (r.kind === 'view') syncSavedViews(true);
+                      try {
+                        window.opentodoNative && window.opentodoNative.postMessage(JSON.stringify({
+                          method: 'pinView',
+                          args: [r.kind, r.id || '', r.name || '']
+                        }));
+                      } catch (e) {}
+                      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                    };
+                  })(route));
+                  sample.parentElement.appendChild(btn);
+                }
+              }
+              function shouldShowSettings() {
                 var p = location.pathname || '';
                 if (p.indexOf('/settings/notifications') === 0 || p.indexOf('/settings/capture/quick-add') === 0) return true;
                 return !!document.querySelector('[data-testid="quick-add-notification"], [data-testid="location-reminders-settings"]');
               }
-              function mount() {
-                if (!shouldShow()) return;
+              function mountSettings() {
+                if (!shouldShowSettings()) return;
                 if (document.querySelector('[data-opentodo-pinned-settings]')) return;
                 var anchor = document.querySelector('[data-testid="quick-add-notification"]') ||
                   document.querySelector('[data-testid="location-reminders-settings"]') ||
@@ -228,9 +436,143 @@ object PinnedNotification {
                 sec.appendChild(body);
                 anchor.parentElement.insertBefore(sec, anchor.nextSibling);
               }
+              var syncTimer = null;
+              var lastViewsHash = '';
+              function evalBasicQuery(q, t, today, tomorrow, projById, labelById) {
+                var s = String(q || '').trim().toLowerCase();
+                if (!s) return false;
+                var due = t.due && t.due.date ? String(t.due.date) : (typeof t.due === 'string' ? t.due.slice(0, 10) : '');
+                var parts = s.split(/\s*\|\s*/);
+                for (var oi = 0; oi < parts.length; oi++) {
+                  var ands = parts[oi].split(/\s*&\s*/);
+                  var ok = true;
+                  for (var ai = 0; ai < ands.length; ai++) {
+                    var tok = ands[ai].trim();
+                    if (!tok) continue;
+                    var neg = false;
+                    if (tok[0] === '!') { neg = true; tok = tok.slice(1).trim(); }
+                    var m = false;
+                    if (tok === 'today') m = !!due && due <= today;
+                    else if (tok === 'overdue') m = !!due && due < today;
+                    else if (tok === 'tomorrow') m = due === tomorrow;
+                    else if (tok === 'no date' || tok === 'nodate') m = !due;
+                    else if (/^p[1-4]$/.test(tok)) m = Number(t.priority || 4) === Number(tok[1]);
+                    else if (tok[0] === '@') {
+                      var wantL = tok.slice(1);
+                      var tids = Array.isArray(t.labels) ? t.labels : [];
+                      for (var li = 0; li < tids.length; li++) {
+                        var ln = labelById[tids[li]];
+                        if (ln && ln.toLowerCase() === wantL) { m = true; break; }
+                      }
+                    } else if (tok[0] === '#') {
+                      var wantP = tok.slice(1);
+                      var pn = t.project_id && projById[t.project_id];
+                      if (pn && pn.toLowerCase() === wantP) m = true;
+                    } else {
+                      m = String(t.title || '').toLowerCase().indexOf(tok) >= 0;
+                    }
+                    if (neg) m = !m;
+                    if (!m) { ok = false; break; }
+                  }
+                  if (ok) return true;
+                }
+                return false;
+              }
+              function syncSavedViews(force) {
+                if (!window.opentodoNative || !window.indexedDB) return;
+                var req;
+                try { req = indexedDB.open('opentodo'); } catch (e) { return; }
+                req.onsuccess = function () {
+                  var db = req.result;
+                  try {
+                    if (!db.objectStoreNames.contains('views')) { db.close(); return; }
+                    var stores = ['views'];
+                    if (db.objectStoreNames.contains('tasks')) stores.push('tasks');
+                    if (db.objectStoreNames.contains('projects')) stores.push('projects');
+                    if (db.objectStoreNames.contains('labels')) stores.push('labels');
+                    var tx = db.transaction(stores, 'readonly');
+                    var reqs = {};
+                    for (var i = 0; i < stores.length; i++) reqs[stores[i]] = tx.objectStore(stores[i]).getAll();
+                    tx.oncomplete = function () {
+                      try {
+                        var views = (reqs.views && reqs.views.result || []).filter(function (v) { return v && v.id && !v.deleted_at && v.kind !== 'dashboard'; });
+                        views.sort(function (a, b) { return (a.position || 0) - (b.position || 0); });
+                        var tasks = (reqs.tasks && reqs.tasks.result || []).filter(function (t) { return t && t.id && !t.deleted_at && !t.completed_at; });
+                        var taskById = {};
+                        for (var i = 0; i < tasks.length; i++) taskById[tasks[i].id] = tasks[i];
+                        var projById = {};
+                        (reqs.projects && reqs.projects.result || []).forEach(function (p) { if (p && p.id && !p.deleted_at) projById[p.id] = p.name || ''; });
+                        var labelById = {};
+                        (reqs.labels && reqs.labels.result || []).forEach(function (l) { if (l && l.id && !l.deleted_at) labelById[l.id] = l.name || ''; });
+                        var now = new Date();
+                        var today = now.toISOString().slice(0, 10);
+                        var tomorrow = new Date(now.getTime() + 86400000).toISOString().slice(0, 10);
+                        var route = currentRoute();
+                        var domIds = null;
+                        if (route && route.kind === 'view') {
+                          domIds = [];
+                          document.querySelectorAll('[data-task-id]').forEach(function (el) {
+                            var tid = el.getAttribute('data-task-id');
+                            if (tid && domIds.indexOf(tid) < 0) domIds.push(tid);
+                          });
+                        }
+                        function toRow(t) {
+                          var due = t.due && t.due.date ? String(t.due.date) : (typeof t.due === 'string' ? t.due.slice(0, 10) : null);
+                          var time = t.due && t.due.time ? String(t.due.time) : null;
+                          return {
+                            id: t.id,
+                            title: String(t.title || ''),
+                            overdue: !!(due && due < today),
+                            priority: Number(t.priority || 4),
+                            date: due,
+                            time: time,
+                            project: t.project_id ? (projById[t.project_id] || null) : null
+                          };
+                        }
+                        var out = [];
+                        for (var vi = 0; vi < views.length && out.length < 30; vi++) {
+                          var v = views[vi];
+                          var matched = [];
+                          if (route && route.kind === 'view' && route.id === v.id && domIds) {
+                            for (var di = 0; di < domIds.length; di++) {
+                              var dt = taskById[domIds[di]];
+                              if (dt) matched.push(dt);
+                            }
+                          } else {
+                            for (var ti = 0; ti < tasks.length; ti++) {
+                              if (evalBasicQuery(v.query, tasks[ti], today, tomorrow, projById, labelById)) matched.push(tasks[ti]);
+                            }
+                          }
+                          out.push({
+                            id: v.id,
+                            name: String(v.name || ''),
+                            count: matched.length,
+                            rows: matched.slice(0, 25).map(toRow)
+                          });
+                        }
+                        var payload = JSON.stringify(out);
+                        if (force || payload !== lastViewsHash) {
+                          lastViewsHash = payload;
+                          window.opentodoNative.postMessage(JSON.stringify({ method: 'publishSavedViews', args: [payload] }));
+                        }
+                      } catch (e) {} finally { db.close(); }
+                    };
+                    tx.onerror = function () { db.close(); };
+                  } catch (e) { try { db.close(); } catch (e2) {} }
+                };
+              }
+              function scheduleSync() {
+                if (syncTimer) clearTimeout(syncTimer);
+                syncTimer = setTimeout(function () { syncSavedViews(false); }, 600);
+              }
+              function tick() {
+                mountSettings();
+                mountMenuPin();
+                scheduleSync();
+              }
               function start() {
-                mount();
-                new MutationObserver(mount).observe(document.documentElement, { childList: true, subtree: true });
+                tick();
+                new MutationObserver(tick).observe(document.documentElement, { childList: true, subtree: true });
               }
               if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
               else start();
@@ -261,13 +603,15 @@ object PinnedNotification {
         val prefs = Prefs(context)
         val model = WidgetModel.parse(prefs.widget)
         val pending = WidgetStore.pending(context)
-        val slice = model?.let { PinnedViewSlice.resolve(cfg, it, pending) }
+        val savedViews = SavedViewsCache.parse(prefs.savedViews)
+        val slice = model?.let { PinnedViewSlice.resolve(cfg, it, pending, savedViews) }
 
         val viewTitle = when (cfg.view) {
             PinnedViewConfig.Kind.TODAY -> context.getString(R.string.widget_today)
             PinnedViewConfig.Kind.UPCOMING -> context.getString(R.string.widget_upcoming)
             PinnedViewConfig.Kind.INBOX -> context.getString(R.string.widget_inbox)
             PinnedViewConfig.Kind.PROJECT -> slice?.projectName ?: context.getString(R.string.widget_project)
+            PinnedViewConfig.Kind.VIEW -> slice?.projectName ?: cfg.viewName ?: context.getString(R.string.pinned_view_title)
         }
         val countText = slice?.count?.toString() ?: ""
 
@@ -279,7 +623,7 @@ object PinnedNotification {
                 PinnedViewConfig.Kind.TODAY -> context.getString(R.string.widget_empty)
                 PinnedViewConfig.Kind.UPCOMING -> context.getString(R.string.widget_upcoming_empty)
                 PinnedViewConfig.Kind.INBOX -> context.getString(R.string.widget_inbox_empty)
-                PinnedViewConfig.Kind.PROJECT -> context.getString(R.string.widget_project_empty)
+                PinnedViewConfig.Kind.PROJECT, PinnedViewConfig.Kind.VIEW -> context.getString(R.string.widget_project_empty)
             }
             else -> null
         }

@@ -184,4 +184,8 @@
     <string name="widget_habit_tiny_check">Log tiny version: %1$s</string>
     <string name="widget_habit_show_tiny">Tiny habit button</string>
     <string name="widget_habit_show_tiny_desc">Show a second button in the lower-right corner to log the tiny version</string>
+    <string name="pinned_view_pin_action">Pin as notification</string>
+    <string name="pinned_view_unpin_action">Unpin notification</string>
+    <string name="pinned_view_pinned_toast">Pinned as notification: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Notification unpinned</string>
 </resources>

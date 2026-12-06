@@ -184,4 +184,8 @@
     <string name="widget_habit_tiny_check">Registra versione minima: %1$s</string>
     <string name="widget_habit_show_tiny">Pulsante versione minima</string>
     <string name="widget_habit_show_tiny_desc">Mostra un secondo pulsante in basso a destra per la versione minima</string>
+    <string name="pinned_view_pin_action">Fissa come notifica</string>
+    <string name="pinned_view_unpin_action">Rimuovi notifica fissata</string>
+    <string name="pinned_view_pinned_toast">Fissata come notifica: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Notifica rimossa</string>
 </resources>

@@ -76,6 +76,8 @@ class Bridge(
         fun textScaleApplied() {}
         /** android-pinned-view-notification: opens the native Pinned View sheet from in-app Settings. */
         fun openPinnedView() {}
+        /** android-pinned-view-notification: pins or unpins the currently open view from its menu. */
+        fun pinView(kind: String, id: String, name: String) {}
         /** android-notification-actions: opens the native reminder notification actions sheet from Settings. */
         fun openNotificationActions() {}
         /** android-swipe-actions: opens the native task swipe actions sheet from in-app Settings. */
@@ -143,6 +145,9 @@ class Bridge(
                     title = context.getString(R.string.pinned_view_title),
                     buttonLabel = context.getString(R.string.pinned_view_configure),
                     status = PinnedNotification.statusSummary(context),
+                    pinLabel = context.getString(R.string.pinned_view_pin_action),
+                    unpinLabel = context.getString(R.string.pinned_view_unpin_action),
+                    activeKey = PinnedNotification.activeKey(context),
                 ),
                 rules,
             )
@@ -222,6 +227,18 @@ class Bridge(
             "painted" -> if (host != null) main.post { host.painted() }
             "textScaleApplied" -> if (host != null) main.post { host.textScaleApplied() }
             "openPinnedView" -> if (host != null) main.post { host.openPinnedView() }
+            "pinView" -> if (host != null) {
+                val kind = args.optString(0, "today")
+                val vid = args.optString(1, "")
+                val name = args.optString(2, "")
+                main.post { host.pinView(kind, vid, name) }
+            }
+            "publishSavedViews" -> {
+                val prefs = Prefs(context)
+                prefs.savedViews = SavedViewsCache.merge(prefs.savedViews, args.optString(0, "[]"))
+                PinnedNotification.refreshIfActive(context)
+                prefs.widget?.let { WearSync.pushSnapshot(context, it) }
+            }
             "openNotificationActions" -> if (host != null) main.post { host.openNotificationActions() }
             "openSwipeActions" -> if (host != null) main.post { host.openSwipeActions() }
             // shell-push D5: only the visible app may start the distributor's link screen (host).
