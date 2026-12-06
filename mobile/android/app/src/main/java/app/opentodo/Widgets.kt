@@ -34,6 +34,7 @@ object WidgetStore {
         prefs.widgetPending = WidgetPending.toJson(pruned)
         // The web app republishes on every local change; the same content within the minute shown changes no pixel.
         if (pruned == pending && sameWithinAMinute(before, json)) return
+        WearSync.pushSnapshot(context, json)
         redraw(context)
     }
 
@@ -53,6 +54,7 @@ object WidgetStore {
         prefs.widgetPending = null
         prefs.clearCalendarOffsets()
         prefs.clearWidgetProjects()
+        WearSync.clearSnapshot(context)
         redraw(context)
     }
 
