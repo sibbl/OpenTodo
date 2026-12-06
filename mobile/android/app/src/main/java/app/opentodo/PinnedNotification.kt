@@ -145,6 +145,99 @@ object PinnedNotification {
         NotificationManagerCompat.from(context).cancel(ID)
     }
 
+    /** Human-readable status for the in-app Settings card (e.g. "Today", "Home", or off). */
+    fun statusSummary(context: Context): String {
+        val cfg = config(context)
+        if (!cfg.enabled) return context.getString(R.string.pinned_view_enable)
+        val model = WidgetModel.parse(Prefs(context).widget)
+        return when (cfg.view) {
+            PinnedViewConfig.Kind.TODAY -> context.getString(R.string.widget_today)
+            PinnedViewConfig.Kind.UPCOMING -> context.getString(R.string.widget_upcoming)
+            PinnedViewConfig.Kind.INBOX -> context.getString(R.string.widget_inbox)
+            PinnedViewConfig.Kind.PROJECT -> model?.project(cfg.projectId)?.name ?: context.getString(R.string.widget_project)
+        }
+    }
+
+    /**
+     * Document-start script for the visible app (`MainActivity`): renders a native-styled
+     * Settings section for Pinned view inside Settings → Notifications and Settings → Capture →
+     * Quick add so the user can configure or toggle it directly from the app.
+     */
+    fun settingsScript(title: String, buttonLabel: String, status: String): String {
+        val qTitle = JSONObject.quote(title)
+        val qBtn = JSONObject.quote(buttonLabel)
+        val qStatus = JSONObject.quote(status)
+        return """
+            (function () {
+              if (window.__opentodoPinnedSettings) return;
+              window.__opentodoPinnedSettings = true;
+              var curStatus = $qStatus;
+              window.__opentodoPinnedUpdate = function (s) {
+                curStatus = String(s || '');
+                document.querySelectorAll('[data-opentodo-pinned-status]').forEach(function (el) { el.textContent = curStatus; });
+              };
+              function shouldShow() {
+                var p = location.pathname || '';
+                if (p.indexOf('/settings/notifications') === 0 || p.indexOf('/settings/capture/quick-add') === 0) return true;
+                return !!document.querySelector('[data-testid="quick-add-notification"], [data-testid="location-reminders-settings"]');
+              }
+              function mount() {
+                if (!shouldShow()) return;
+                if (document.querySelector('[data-opentodo-pinned-settings]')) return;
+                var anchor = document.querySelector('[data-testid="quick-add-notification"]') ||
+                  document.querySelector('[data-testid="location-reminders-settings"]') ||
+                  document.querySelector('[data-settings-card]');
+                if (!anchor || !anchor.parentElement) return;
+                var sec = document.createElement('section');
+                sec.setAttribute('data-opentodo-pinned-settings', '1');
+                sec.setAttribute('data-settings-card', '');
+                sec.className = 'ui-settings-section';
+                sec.style.marginTop = '1.5rem';
+                var head = document.createElement('div');
+                head.className = 'min-w-0';
+                var h = document.createElement('h2');
+                h.className = 'text-body font-semibold text-strong outline-none';
+                h.textContent = $qTitle;
+                head.appendChild(h);
+                var body = document.createElement('div');
+                body.className = 'mt-3 divide-y divide-soft border-y border-soft';
+                var row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-4 py-3';
+                var left = document.createElement('div');
+                left.className = 'min-w-0 flex-1';
+                var lbl = document.createElement('div');
+                lbl.className = 'text-body text-strong';
+                lbl.textContent = $qTitle;
+                var sub = document.createElement('div');
+                sub.className = 'text-meta text-muted';
+                sub.setAttribute('data-opentodo-pinned-status', '1');
+                sub.textContent = curStatus;
+                left.appendChild(lbl);
+                left.appendChild(sub);
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'ui-btn ui-btn--secondary ui-btn--sm shrink-0';
+                btn.textContent = $qBtn;
+                btn.addEventListener('click', function () {
+                  try { window.opentodoNative && window.opentodoNative.postMessage(JSON.stringify({ method: 'openPinnedView', args: [] })); } catch (e) {}
+                });
+                row.appendChild(left);
+                row.appendChild(btn);
+                body.appendChild(row);
+                sec.appendChild(head);
+                sec.appendChild(body);
+                anchor.parentElement.insertBefore(sec, anchor.nextSibling);
+              }
+              function start() {
+                mount();
+                new MutationObserver(mount).observe(document.documentElement, { childList: true, subtree: true });
+              }
+              if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+              else start();
+            })();
+        """.trimIndent()
+    }
+
     private fun channel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(

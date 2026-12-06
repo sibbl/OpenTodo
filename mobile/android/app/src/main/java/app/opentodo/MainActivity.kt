@@ -159,6 +159,10 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (forwardQuickAddToOverlay(intent)) {
+            finish()
+            return
+        }
         // The browser may outlive this process: the sign-in it runs still comes back to it.
         savedInstanceState?.getStringArray(STATE_SSO)?.let { ssoPending = SystemSignIn.Pending(it[0], it[1], it[2]) }
         setContentView(R.layout.activity_main)
@@ -261,8 +265,17 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (forwardQuickAddToOverlay(intent)) return
         // Before the web view (a link, a notification, a share at launch): it waits for it.
         if (started) handle(intent) else if (isShare(intent)) pendingShare = intent else setIntent(intent)
+    }
+
+    private fun forwardQuickAddToOverlay(i: Intent?): Boolean {
+        if (i == null || i.getBooleanExtra(QuickAddOverlayActivity.EXTRA_NO_OVERLAY, false)) return false
+        val path = i.data?.schemeSpecificPart
+        if (!QuickAddOverlay.accepts(i.action, i.data?.scheme, path) || Prefs(this).server == null) return false
+        startActivity(QuickAddOverlayActivity.openIntent(this, QuickAddOverlay.targetPath(path)))
+        return true
     }
 
     override fun onResume() {
@@ -271,6 +284,10 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
         bridge?.channel?.takeIf { it.connected }?.event("visible")
         // android-urgent-alarms D4: back from one urgent-alarm settings page, the next one (if any).
         if (urgentAsking) { urgentAsking = false; allowUrgentAlarms() }
+        if (started) {
+            val status = org.json.JSONObject.quote(PinnedNotification.statusSummary(this))
+            web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($status)", null)
+        }
     }
 
     override fun onStop() {
@@ -388,6 +405,8 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
         web.alpha = 1f
         web.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         web.setOnTouchListener(null)
+        // Silently pre-warm the floating Quick Add overlay once MainActivity has painted.
+        mainThread.postDelayed({ if (!isDestroyed) QuickAddOverlayPool.warm(applicationContext) }, 1500L)
     }
 
     /** Sets the web view up once per server, then opens the launch intent; [replay] false skips the intent (a rebuilt web view). */
@@ -922,6 +941,7 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
         BiometricKeyStore.forget(this)
         Push.forget(this)
         HiddenRun.cancel(this)
+        QuickAddOverlayPool.clear()
         shell?.clear()
         ShellStore.clearAll(File(filesDir, "shell-cache"))
         shell = null
@@ -1060,6 +1080,10 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
     /** text-size D3: the page scales its root by the system font scale, so the web view must not enlarge text again. */
     override fun textScaleApplied() {
         web.settings.textZoom = Bridge.TextZoom.of(applied = true, system = systemTextZoom)
+    }
+
+    override fun openPinnedView() {
+        startActivity(Intent(this, PinnedNotificationActivity::class.java))
     }
 
     /** One link screen at a time; a device where nothing answers the link has no distributor to ask. */
