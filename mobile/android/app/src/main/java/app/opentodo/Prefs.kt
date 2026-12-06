@@ -183,6 +183,11 @@ class Prefs(context: Context) {
         get() = p.getString("pinnedView", null)
         set(v) = p.edit().apply { if (v == null) remove("pinnedView") else putString("pinnedView", v) }.apply()
 
+    /** Device-local cache of saved custom views (id, name, count, rows) published by the WebView. */
+    var savedViews: String?
+        get() = p.getString("savedViews", null)
+        set(v) = p.edit().apply { if (v == null) remove("savedViews") else putString("savedViews", v) }.apply()
+
     /** The account key, AES-GCM encrypted under the biometric Keystore key: base64 iv and ciphertext. */
     var wrappedKey: Pair<String, String>?
         get() {

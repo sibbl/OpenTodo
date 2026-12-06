@@ -125,4 +125,8 @@
     <string name="pinned_view_choose">Görünüm seç</string>
     <string name="pinned_view_configure">Sabitlenen görünümü yapılandır</string>
     <string name="pinned_view_locked">%1$d görev (kilitli)</string>
+    <string name="pinned_view_pin_action">Bildirim olarak sabitle</string>
+    <string name="pinned_view_unpin_action">Bildirimi kaldır</string>
+    <string name="pinned_view_pinned_toast">Bildirim olarak sabitlendi: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Bildirim kaldırıldı</string>
 </resources>

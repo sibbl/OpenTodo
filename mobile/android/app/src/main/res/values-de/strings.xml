@@ -125,4 +125,8 @@
     <string name="pinned_view_choose">Ansicht wählen</string>
     <string name="pinned_view_configure">Angepinnte Ansicht einrichten</string>
     <string name="pinned_view_locked">%1$d Aufgaben (gesperrt)</string>
+    <string name="pinned_view_pin_action">Als Benachrichtigung anpinnen</string>
+    <string name="pinned_view_unpin_action">Benachrichtigung lösen</string>
+    <string name="pinned_view_pinned_toast">Als Benachrichtigung angepinnt: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Benachrichtigung gelöst</string>
 </resources>

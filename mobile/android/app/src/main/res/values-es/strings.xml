@@ -125,4 +125,8 @@
     <string name="pinned_view_choose">Elegir vista</string>
     <string name="pinned_view_configure">Configurar vista fijada</string>
     <string name="pinned_view_locked">%1$d tareas (bloqueado)</string>
+    <string name="pinned_view_pin_action">Fijar como notificación</string>
+    <string name="pinned_view_unpin_action">Desfijar notificación</string>
+    <string name="pinned_view_pinned_toast">Fijada como notificación: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Notificación desfijada</string>
 </resources>

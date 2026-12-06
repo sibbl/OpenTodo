@@ -131,4 +131,35 @@ class PinnedNotificationTest {
         val plain = WidgetModel.Row(id = "2", title = "B", time = null, date = null, project = null, priority = 0, overdue = false)
         assertNull(PinnedNotification.rowMeta(plain, upcomingDates = false, pattern = "MMM d"))
     }
+
+    @Test fun customSavedViewsRoundTripMergeAndResolve() {
+        val cfg = PinnedViewConfig(enabled = true, view = PinnedViewConfig.Kind.VIEW, viewId = "v1", viewName = "Work Focus")
+        assertEquals(cfg, PinnedViewConfig.parse(cfg.toJson()))
+        assertEquals("/views/v1", cfg.openPath())
+        assertEquals("view:v1", cfg.targetKey())
+
+        val incoming = """
+            [
+              {"id":"v1","name":"Work Focus","count":2,"rows":[
+                {"id":"vt1","title":"Ship Wear","priority":1,"overdue":false,"date":"2026-04-05"},
+                {"id":"vt2","title":"Write docs","priority":3,"overdue":false}
+              ]}
+            ]
+        """.trimIndent()
+        val parsed = SavedViewsCache.parse(incoming)
+        assertEquals(1, parsed.size)
+        assertEquals(2, parsed[0].count)
+
+        val model = WidgetModel.parse(sampleJson)!!
+        val slice = PinnedViewSlice.resolve(cfg, model, setOf("vt1"), parsed)
+        assertEquals(1, slice.count)
+        assertEquals("Work Focus", slice.projectName)
+        assertEquals(listOf("vt2"), slice.rows.map { it.id })
+
+        // Merging an empty snapshot for v1 preserves previously captured rows.
+        val merged = SavedViewsCache.merge(incoming, """[{"id":"v1","name":"Work Focus Renamed","count":0,"rows":[]}]""")
+        val afterMerge = SavedViewsCache.parse(merged)
+        assertEquals("Work Focus Renamed", afterMerge[0].name)
+        assertEquals(2, afterMerge[0].rows.size)
+    }
 }

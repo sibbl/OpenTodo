@@ -75,6 +75,8 @@ class Bridge(
         fun textScaleApplied() {}
         /** android-pinned-view-notification: opens the native Pinned View sheet from in-app Settings. */
         fun openPinnedView() {}
+        /** android-pinned-view-notification: pins or unpins the currently open view from its menu. */
+        fun pinView(kind: String, id: String, name: String) {}
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -134,6 +136,9 @@ class Bridge(
                     title = context.getString(R.string.pinned_view_title),
                     buttonLabel = context.getString(R.string.pinned_view_configure),
                     status = PinnedNotification.statusSummary(context),
+                    pinLabel = context.getString(R.string.pinned_view_pin_action),
+                    unpinLabel = context.getString(R.string.pinned_view_unpin_action),
+                    activeKey = PinnedNotification.activeKey(context),
                 ),
                 rules,
             )
@@ -179,6 +184,17 @@ class Bridge(
             "painted" -> if (host != null) main.post { host.painted() }
             "textScaleApplied" -> if (host != null) main.post { host.textScaleApplied() }
             "openPinnedView" -> if (host != null) main.post { host.openPinnedView() }
+            "pinView" -> if (host != null) {
+                val kind = args.optString(0, "today")
+                val vid = args.optString(1, "")
+                val name = args.optString(2, "")
+                main.post { host.pinView(kind, vid, name) }
+            }
+            "publishSavedViews" -> {
+                val prefs = Prefs(context)
+                prefs.savedViews = SavedViewsCache.merge(prefs.savedViews, args.optString(0, "[]"))
+                PinnedNotification.refreshIfActive(context)
+            }
             // shell-push D5: only the visible app may start the distributor's link screen (host).
             "pushSubscribe" -> args.optString(0).let { vapid -> main.post { Push.subscribe(context, host, vapid) { answer(it) } } }
             "pushState" -> answer(Push.stateJson(context))

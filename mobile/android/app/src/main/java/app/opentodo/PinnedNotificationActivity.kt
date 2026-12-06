@@ -92,6 +92,7 @@ class PinnedNotificationActivity : ComponentActivity() {
         val prefs = Prefs(this)
         val initial = PinnedNotification.config(this)
         val model = WidgetModel.parse(prefs.widget)
+        val savedViews = SavedViewsCache.parse(prefs.savedViews)
         val theme = KitTheme(object : ThemeStore {
             override fun load() = prefs.theme
             override fun save(json: String) { prefs.theme = json }
@@ -104,6 +105,7 @@ class PinnedNotificationActivity : ComponentActivity() {
                         PinnedNotificationSheet(
                             initial = initial,
                             model = model,
+                            savedViews = savedViews,
                             onDismiss = { finish() },
                             onApply = { next ->
                                 if (next.enabled && !Scheduler.notificationsAllowed(this@PinnedNotificationActivity) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -126,6 +128,7 @@ class PinnedNotificationActivity : ComponentActivity() {
 private fun PinnedNotificationSheet(
     initial: PinnedViewConfig,
     model: WidgetModel?,
+    savedViews: List<SavedViewSnapshot>,
     onDismiss: () -> Unit,
     onApply: (PinnedViewConfig) -> Unit,
 ) {
@@ -134,6 +137,8 @@ private fun PinnedNotificationSheet(
     var enabled by remember { mutableStateOf(true) }
     var view by remember { mutableStateOf(initial.view) }
     var projectId by remember { mutableStateOf(initial.projectId) }
+    var viewId by remember { mutableStateOf(initial.viewId) }
+    var viewName by remember { mutableStateOf(initial.viewName) }
     val projects = remember(model) { model?.pickable().orEmpty() }
 
     Sheet(
@@ -158,7 +163,17 @@ private fun PinnedNotificationSheet(
                             remember { MutableInteractionSource() },
                             kit.ripple,
                             role = Role.Button,
-                            onClick = { onApply(PinnedViewConfig(enabled, view, if (view == PinnedViewConfig.Kind.PROJECT) projectId else null)) },
+                            onClick = {
+                                onApply(
+                                    PinnedViewConfig(
+                                        enabled = enabled,
+                                        view = view,
+                                        projectId = if (view == PinnedViewConfig.Kind.PROJECT) projectId else null,
+                                        viewId = if (view == PinnedViewConfig.Kind.VIEW) viewId else null,
+                                        viewName = if (view == PinnedViewConfig.Kind.VIEW) viewName else null,
+                                    ),
+                                )
+                            },
                         )
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
@@ -212,26 +227,34 @@ private fun PinnedNotificationSheet(
                 PinnedOptionRow(
                     label = stringResource(R.string.widget_today),
                     selected = view == PinnedViewConfig.Kind.TODAY,
-                    onClick = { view = PinnedViewConfig.Kind.TODAY; projectId = null; enabled = true },
+                    onClick = { view = PinnedViewConfig.Kind.TODAY; projectId = null; viewId = null; viewName = null; enabled = true },
                 )
                 Box(Modifier.fillMaxWidth().height(1.dp).background(kit.color("borderSoft")))
                 PinnedOptionRow(
                     label = stringResource(R.string.widget_upcoming),
                     selected = view == PinnedViewConfig.Kind.UPCOMING,
-                    onClick = { view = PinnedViewConfig.Kind.UPCOMING; projectId = null; enabled = true },
+                    onClick = { view = PinnedViewConfig.Kind.UPCOMING; projectId = null; viewId = null; viewName = null; enabled = true },
                 )
                 Box(Modifier.fillMaxWidth().height(1.dp).background(kit.color("borderSoft")))
                 PinnedOptionRow(
                     label = stringResource(R.string.widget_inbox),
                     selected = view == PinnedViewConfig.Kind.INBOX,
-                    onClick = { view = PinnedViewConfig.Kind.INBOX; projectId = null; enabled = true },
+                    onClick = { view = PinnedViewConfig.Kind.INBOX; projectId = null; viewId = null; viewName = null; enabled = true },
                 )
+                for (sv in savedViews) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(kit.color("borderSoft")))
+                    PinnedOptionRow(
+                        label = "★ ${sv.name}",
+                        selected = view == PinnedViewConfig.Kind.VIEW && viewId == sv.id,
+                        onClick = { view = PinnedViewConfig.Kind.VIEW; viewId = sv.id; viewName = sv.name; projectId = null; enabled = true },
+                    )
+                }
                 for (proj in projects) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(kit.color("borderSoft")))
                     PinnedOptionRow(
                         label = "#${proj.name ?: ""}",
                         selected = view == PinnedViewConfig.Kind.PROJECT && projectId == proj.id,
-                        onClick = { view = PinnedViewConfig.Kind.PROJECT; projectId = proj.id; enabled = true },
+                        onClick = { view = PinnedViewConfig.Kind.PROJECT; projectId = proj.id; viewId = null; viewName = null; enabled = true },
                     )
                 }
             }

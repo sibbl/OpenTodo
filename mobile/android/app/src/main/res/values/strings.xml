@@ -125,4 +125,8 @@
     <string name="pinned_view_choose">Choose view</string>
     <string name="pinned_view_configure">Configure pinned view</string>
     <string name="pinned_view_locked">%1$d tasks (locked)</string>
+    <string name="pinned_view_pin_action">Pin as notification</string>
+    <string name="pinned_view_unpin_action">Unpin notification</string>
+    <string name="pinned_view_pinned_toast">Pinned as notification: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Notification unpinned</string>
 </resources>

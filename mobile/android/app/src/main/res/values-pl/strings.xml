@@ -127,4 +127,8 @@
     <string name="pinned_view_choose">Wybierz widok</string>
     <string name="pinned_view_configure">Skonfiguruj przypięty widok</string>
     <string name="pinned_view_locked">%1$d zadań (zablokowano)</string>
+    <string name="pinned_view_pin_action">Przypnij jako powiadomienie</string>
+    <string name="pinned_view_unpin_action">Odepnij powiadomienie</string>
+    <string name="pinned_view_pinned_toast">Przypięto jako powiadomienie: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Odpięto powiadomienie</string>
 </resources>

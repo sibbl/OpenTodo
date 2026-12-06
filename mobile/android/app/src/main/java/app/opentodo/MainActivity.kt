@@ -273,7 +273,8 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
         if (urgentAsking) { urgentAsking = false; allowUrgentAlarms() }
         if (started) {
             val status = org.json.JSONObject.quote(PinnedNotification.statusSummary(this))
-            web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($status)", null)
+            val key = org.json.JSONObject.quote(PinnedNotification.activeKey(this))
+            web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($status, $key)", null)
         }
     }
 
@@ -1068,6 +1069,44 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
 
     override fun openPinnedView() {
         startActivity(Intent(this, PinnedNotificationActivity::class.java))
+    }
+
+    override fun pinView(kind: String, id: String, name: String) {
+        val k = PinnedViewConfig.Kind.fromWire(kind)
+        val next = PinnedViewConfig(
+            enabled = true,
+            view = k,
+            projectId = if (k == PinnedViewConfig.Kind.PROJECT) id.ifEmpty { null } else null,
+            viewId = if (k == PinnedViewConfig.Kind.VIEW) id.ifEmpty { null } else null,
+            viewName = if (k == PinnedViewConfig.Kind.VIEW) name.ifEmpty { null } else null,
+        )
+        val cur = PinnedNotification.config(this)
+        val notifyJs = {
+            if (started) {
+                val status = org.json.JSONObject.quote(PinnedNotification.statusSummary(this))
+                val key = org.json.JSONObject.quote(PinnedNotification.activeKey(this))
+                web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($status, $key)", null)
+            }
+        }
+        if (cur.enabled && cur.targetKey() == next.targetKey()) {
+            PinnedNotification.saveAndRefresh(this, cur.copy(enabled = false))
+            android.widget.Toast.makeText(this, R.string.pinned_view_unpinned_toast, android.widget.Toast.LENGTH_SHORT).show()
+            notifyJs()
+            return
+        }
+        val applyPin = {
+            PinnedNotification.saveAndRefresh(this, next)
+            val label = PinnedNotification.statusSummary(this)
+            android.widget.Toast.makeText(this, getString(R.string.pinned_view_pinned_toast, label), android.widget.Toast.LENGTH_SHORT).show()
+            notifyJs()
+        }
+        if (Scheduler.notificationsAllowed(this)) {
+            applyPin()
+        } else {
+            requestNotificationPermission { granted ->
+                if (granted) applyPin()
+            }
+        }
     }
 
     /** One link screen at a time; a device where nothing answers the link has no distributor to ask. */

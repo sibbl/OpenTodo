@@ -124,4 +124,8 @@
     <string name="pinned_view_choose">选择视图</string>
     <string name="pinned_view_configure">配置固定视图</string>
     <string name="pinned_view_locked">%1$d 项任务（已锁定）</string>
+    <string name="pinned_view_pin_action">固定为通知</string>
+    <string name="pinned_view_unpin_action">取消固定通知</string>
+    <string name="pinned_view_pinned_toast">已固定为通知：%1$s</string>
+    <string name="pinned_view_unpinned_toast">已取消固定通知</string>
 </resources>

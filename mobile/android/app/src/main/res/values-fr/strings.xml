@@ -125,4 +125,8 @@
     <string name="pinned_view_choose">Choisir la vue</string>
     <string name="pinned_view_configure">Configurer la vue épinglée</string>
     <string name="pinned_view_locked">%1$d tâches (verrouillé)</string>
+    <string name="pinned_view_pin_action">Épingler en notification</string>
+    <string name="pinned_view_unpin_action">Désépingler la notification</string>
+    <string name="pinned_view_pinned_toast">Épinglée en notification : %1$s</string>
+    <string name="pinned_view_unpinned_toast">Notification désépinglée</string>
 </resources>

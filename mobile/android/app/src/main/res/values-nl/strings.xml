@@ -125,4 +125,8 @@
     <string name="pinned_view_choose">Weergave kiezen</string>
     <string name="pinned_view_configure">Vastgezette weergave instellen</string>
     <string name="pinned_view_locked">%1$d taken (vergrendeld)</string>
+    <string name="pinned_view_pin_action">Vastzetten als melding</string>
+    <string name="pinned_view_unpin_action">Melding losmaken</string>
+    <string name="pinned_view_pinned_toast">Vastgezet als melding: %1$s</string>
+    <string name="pinned_view_unpinned_toast">Melding losgemaakt</string>
 </resources>
