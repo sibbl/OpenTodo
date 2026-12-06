@@ -4,29 +4,67 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.widget.EditText
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import app.opentodo.kit.Kit
+import app.opentodo.kit.KitTheme
+import app.opentodo.kit.ProvideKit
+import app.opentodo.kit.Sheet
+import app.opentodo.kit.ThemeStore
+import app.opentodo.kit.Tokens
 
 /**
  * Configures a Quick add home-screen widget (APPWIDGET_CONFIGURE) or creates a
  * launcher-bindable Add task shortcut (ACTION_CREATE_SHORTCUT, e.g. for swipe-up gestures)
- * with optional workspace, project, labels, priority, due date, text and button label
- * (android-quick-add-presets D2, D3).
+ * using OpenTodo's native kit [Sheet] and synced [KitTheme] (android-quick-add-presets D2, D3).
  */
-class QuickAddConfigActivity : AppCompatActivity() {
+class QuickAddConfigActivity : ComponentActivity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var shortcutMode = false
-
-    private var model: WidgetModel? = null
-    private var workspaceId: String? = null
-    private var projectId: String? = null
-    private var labelIds: MutableList<String> = mutableListOf()
-    private var priority: Int? = null
-    private var due: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,210 +79,542 @@ class QuickAddConfigActivity : AppCompatActivity() {
             return
         }
 
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = Prefs(this)
-        model = WidgetModel.parse(prefs.widget)
+        val model = WidgetModel.parse(prefs.widget)
         val existing = if (!shortcutMode) QuickAddPreset.parse(prefs.widgetQuickAdd(widgetId)) else null
-        if (existing != null) {
-            workspaceId = existing.workspaceId
-            projectId = existing.projectId
-            labelIds = existing.labelIds.toMutableList()
-            priority = existing.priority
-            due = existing.due
-        }
+        val theme = KitTheme(object : ThemeStore {
+            override fun load() = prefs.theme
+            override fun save(json: String) { prefs.theme = json }
+        })
 
-        val view = LayoutInflater.from(this).inflate(R.layout.activity_quick_add_config, null)
-        val notice = view.findViewById<TextView>(R.id.config_notice)
-        val rowWorkspace = view.findViewById<View>(R.id.row_workspace)
-        val valueWorkspace = view.findViewById<TextView>(R.id.value_workspace)
-        val rowProject = view.findViewById<View>(R.id.row_project)
-        val valueProject = view.findViewById<TextView>(R.id.value_project)
-        val rowLabels = view.findViewById<View>(R.id.row_labels)
-        val valueLabels = view.findViewById<TextView>(R.id.value_labels)
-        val rowPriority = view.findViewById<View>(R.id.row_priority)
-        val valuePriority = view.findViewById<TextView>(R.id.value_priority)
-        val rowDue = view.findViewById<View>(R.id.row_due)
-        val valueDue = view.findViewById<TextView>(R.id.value_due)
-        val inputText = view.findViewById<EditText>(R.id.input_text)
-        val inputLabel = view.findViewById<EditText>(R.id.input_label)
-
-        if (existing != null) {
-            inputText.setText(existing.text)
-            inputLabel.setText(existing.label)
-        }
-
-        val m = model
-        when {
-            m == null -> {
-                notice.setText(R.string.widget_open_app)
-                notice.visibility = View.VISIBLE
-            }
-            m.locked -> {
-                notice.setText(R.string.quick_add_preset_unlock)
-                notice.visibility = View.VISIBLE
-            }
-        }
-
-        fun refresh() {
-            val workspaces = m?.pickableWorkspaces().orEmpty()
-            rowWorkspace.visibility = if (workspaces.size > 1) View.VISIBLE else View.GONE
-            val wsName = workspaces.firstOrNull { it.id == workspaceId }?.name
-            if (workspaceId != null && wsName == null) workspaceId = null
-            valueWorkspace.text = wsName ?: getString(R.string.quick_add_preset_current)
-
-            val projects = m?.pickableProjects(workspaceId).orEmpty()
-            rowProject.visibility = if (projects.isNotEmpty()) View.VISIBLE else View.GONE
-            val projName = projects.firstOrNull { it.id == projectId }?.name
-            if (projectId != null && projName == null) projectId = null
-            valueProject.text = projName ?: getString(R.string.quick_add_preset_none)
-
-            val labels = m?.pickableLabels(workspaceId).orEmpty()
-            rowLabels.visibility = if (labels.isNotEmpty()) View.VISIBLE else View.GONE
-            val validIds = labels.map { it.id }.toSet()
-            labelIds.retainAll { it in validIds }
-            val selectedNames = labels.filter { it.id in labelIds }.mapNotNull { it.name }
-            valueLabels.text = if (selectedNames.isEmpty()) getString(R.string.quick_add_preset_none) else selectedNames.joinToString(", ") { "@$it" }
-
-            valuePriority.text = priority?.let { getString(R.string.widget_priority, it) } ?: getString(R.string.quick_add_preset_default)
-            valueDue.text = when (due) {
-                QuickAddPreset.DUE_TODAY -> getString(R.string.widget_today)
-                QuickAddPreset.DUE_TOMORROW -> getString(R.string.widget_tomorrow)
-                else -> getString(R.string.quick_add_preset_none)
-            }
-        }
-
-        rowWorkspace.setOnClickListener {
-            val workspaces = m?.pickableWorkspaces().orEmpty()
-            val names = arrayOf<CharSequence>(getString(R.string.quick_add_preset_current)) + workspaces.map { it.name ?: "" }.toTypedArray()
-            val checked = if (workspaceId == null) 0 else workspaces.indexOfFirst { it.id == workspaceId }.let { if (it >= 0) it + 1 else 0 }
-            AlertDialog.Builder(this)
-                .setTitle(R.string.quick_add_preset_workspace)
-                .setSingleChoiceItems(names, checked) { d, which ->
-                    workspaceId = if (which == 0) null else workspaces[which - 1].id
-                    refresh()
-                    d.dismiss()
-                }
-                .show()
-        }
-
-        rowProject.setOnClickListener {
-            val projects = m?.pickableProjects(workspaceId).orEmpty()
-            val names = arrayOf<CharSequence>(getString(R.string.quick_add_preset_none)) + projects.map { it.name ?: "" }.toTypedArray()
-            val checked = if (projectId == null) 0 else projects.indexOfFirst { it.id == projectId }.let { if (it >= 0) it + 1 else 0 }
-            AlertDialog.Builder(this)
-                .setTitle(R.string.quick_add_preset_project)
-                .setSingleChoiceItems(names, checked) { d, which ->
-                    projectId = if (which == 0) null else projects[which - 1].id
-                    refresh()
-                    d.dismiss()
-                }
-                .show()
-        }
-
-        rowLabels.setOnClickListener {
-            val labels = m?.pickableLabels(workspaceId).orEmpty()
-            val names = labels.map<WidgetModel.Label, CharSequence> { it.name ?: "" }.toTypedArray()
-            val checked = BooleanArray(labels.size) { labels[it].id in labelIds }
-            AlertDialog.Builder(this)
-                .setTitle(R.string.quick_add_preset_labels)
-                .setMultiChoiceItems(names, checked) { _, which, isChecked ->
-                    checked[which] = isChecked
-                }
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    labelIds = labels.indices.filter { checked[it] }.map { labels[it].id }.toMutableList()
-                    refresh()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-
-        rowPriority.setOnClickListener {
-            val options = arrayOf<CharSequence>(
-                getString(R.string.quick_add_preset_default),
-                getString(R.string.widget_priority, 1),
-                getString(R.string.widget_priority, 2),
-                getString(R.string.widget_priority, 3),
-                getString(R.string.widget_priority, 4),
-            )
-            val checked = priority ?: 0
-            AlertDialog.Builder(this)
-                .setTitle(R.string.quick_add_preset_priority)
-                .setSingleChoiceItems(options, checked) { d, which ->
-                    priority = if (which == 0) null else which
-                    refresh()
-                    d.dismiss()
-                }
-                .show()
-        }
-
-        rowDue.setOnClickListener {
-            val options = arrayOf<CharSequence>(
-                getString(R.string.quick_add_preset_none),
-                getString(R.string.widget_today),
-                getString(R.string.widget_tomorrow),
-            )
-            val checked = when (due) {
-                QuickAddPreset.DUE_TODAY -> 1
-                QuickAddPreset.DUE_TOMORROW -> 2
-                else -> 0
-            }
-            AlertDialog.Builder(this)
-                .setTitle(R.string.quick_add_preset_due)
-                .setSingleChoiceItems(options, checked) { d, which ->
-                    due = when (which) {
-                        1 -> QuickAddPreset.DUE_TODAY
-                        2 -> QuickAddPreset.DUE_TOMORROW
-                        else -> null
-                    }
-                    refresh()
-                    d.dismiss()
-                }
-                .show()
-        }
-
-        refresh()
-
-        var finished = false
-        AlertDialog.Builder(this)
-            .setTitle(R.string.quick_add_preset_title)
-            .setView(view)
-            .setPositiveButton(R.string.quick_add_preset_save) { _, _ ->
-                val preset = QuickAddPreset(
-                    workspaceId = workspaceId,
-                    projectId = projectId,
-                    labelIds = labelIds.toList(),
-                    priority = priority,
-                    due = due,
-                    text = inputText.text?.toString().orEmpty().trim(),
-                    label = inputLabel.text?.toString().orEmpty().trim(),
-                )
-                if (shortcutMode) {
-                    val launch = WidgetStore.openIntent(this, preset.path())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    val title = preset.displayTitle(m, getString(R.string.widget_quick_add_label))
-                    @Suppress("DEPRECATION")
-                    val out = Intent()
-                        .putExtra(Intent.EXTRA_SHORTCUT_INTENT, launch)
-                        .putExtra(Intent.EXTRA_SHORTCUT_NAME, title)
-                        .putExtra(
-                            Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
-                            Intent.ShortcutIconResource.fromContext(this, R.drawable.ic_shortcut_add),
+        setContentView(
+            ComposeView(this).apply {
+                setContent {
+                    ProvideKit(theme) {
+                        QuickAddConfigSheet(
+                            model = model,
+                            initial = existing,
+                            onDismiss = { finish() },
+                            onSave = { preset ->
+                                if (shortcutMode) {
+                                    val launch = WidgetStore.openIntent(this@QuickAddConfigActivity, preset.path())
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                    val title = preset.displayTitle(model, getString(R.string.widget_quick_add_label))
+                                    @Suppress("DEPRECATION")
+                                    val out = Intent()
+                                        .putExtra(Intent.EXTRA_SHORTCUT_INTENT, launch)
+                                        .putExtra(Intent.EXTRA_SHORTCUT_NAME, title)
+                                        .putExtra(
+                                            Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
+                                            Intent.ShortcutIconResource.fromContext(this@QuickAddConfigActivity, R.drawable.ic_shortcut_add),
+                                        )
+                                    setResult(RESULT_OK, out)
+                                } else {
+                                    prefs.setWidgetQuickAdd(widgetId, if (preset.isEmpty()) null else preset.toJson())
+                                    QuickAddWidget.draw(this@QuickAddConfigActivity, manager, intArrayOf(widgetId))
+                                    setResult(RESULT_OK, widgetResult())
+                                }
+                                finish()
+                            },
                         )
-                    setResult(RESULT_OK, out)
-                } else {
-                    prefs.setWidgetQuickAdd(widgetId, if (preset.isEmpty()) null else preset.toJson())
-                    QuickAddWidget.draw(this, manager, intArrayOf(widgetId))
-                    setResult(RESULT_OK, widgetResult())
+                    }
                 }
-                finished = true
-                finish()
-            }
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
-                finished = true
-                finish()
-            }
-            .setOnDismissListener { if (!finished) finish() }
-            .show()
+            },
+        )
     }
 
     private fun widgetResult(): Intent = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+}
+
+private enum class ConfigSubPage { MAIN, WORKSPACE, PROJECT, LABELS }
+
+@Composable
+private fun QuickAddConfigSheet(
+    model: WidgetModel?,
+    initial: QuickAddPreset?,
+    onDismiss: () -> Unit,
+    onSave: (QuickAddPreset) -> Unit,
+) {
+    val kit = Kit.current
+    var subPage by remember { mutableStateOf(ConfigSubPage.MAIN) }
+    var workspaceId by remember { mutableStateOf(initial?.workspaceId) }
+    var projectId by remember { mutableStateOf(initial?.projectId) }
+    val labelIds = remember { mutableStateListOf<String>().apply { initial?.labelIds?.let(::addAll) } }
+    var priority by remember { mutableStateOf(initial?.priority) }
+    var due by remember { mutableStateOf(initial?.due) }
+    var text by remember { mutableStateOf(initial?.text ?: "") }
+    var label by remember { mutableStateOf(initial?.label ?: "") }
+
+    val workspaces = remember(model) { model?.pickableWorkspaces().orEmpty() }
+    val projects = remember(model, workspaceId) { model?.pickableProjects(workspaceId).orEmpty() }
+    val labels = remember(model, workspaceId) { model?.pickableLabels(workspaceId).orEmpty() }
+
+    val currentWs = workspaces.firstOrNull { it.id == workspaceId }
+    val currentProj = projects.firstOrNull { it.id == projectId }
+    val selectedLabels = labels.filter { it.id in labelIds }
+
+    val noticeText = when {
+        model == null -> stringResource(R.string.widget_open_app)
+        model.locked -> stringResource(R.string.quick_add_preset_unlock)
+        else -> null
+    }
+
+    Sheet(
+        onDismiss = onDismiss,
+        header = {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (subPage != ConfigSubPage.MAIN) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(Tokens.Radius.CONTROL.dp))
+                            .clickable(
+                                remember { MutableInteractionSource() },
+                                kit.ripple,
+                                role = Role.Button,
+                                onClick = { subPage = ConfigSubPage.MAIN },
+                            )
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    ) {
+                        BasicText(
+                            text = "←",
+                            style = kit.text(Tokens.Type.TITLE, "accentText"),
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                BasicText(
+                    text = when (subPage) {
+                        ConfigSubPage.MAIN -> stringResource(R.string.quick_add_preset_title)
+                        ConfigSubPage.WORKSPACE -> stringResource(R.string.quick_add_preset_workspace)
+                        ConfigSubPage.PROJECT -> stringResource(R.string.quick_add_preset_project)
+                        ConfigSubPage.LABELS -> stringResource(R.string.quick_add_preset_labels)
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = kit.text(Tokens.Type.TITLE, "textStrong"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subPage == ConfigSubPage.MAIN) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(Tokens.Radius.CONTROL.dp))
+                            .background(kit.color("accent"))
+                            .clickable(
+                                remember { MutableInteractionSource() },
+                                kit.ripple,
+                                role = Role.Button,
+                                onClick = {
+                                    val validProject = currentProj?.id
+                                    val validLabels = selectedLabels.map { it.id }
+                                    onSave(
+                                        QuickAddPreset(
+                                            workspaceId = currentWs?.id,
+                                            projectId = validProject,
+                                            labelIds = validLabels,
+                                            priority = priority,
+                                            due = due,
+                                            text = text.trim(),
+                                            label = label.trim(),
+                                        ),
+                                    )
+                                },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        BasicText(
+                            text = stringResource(R.string.quick_add_preset_save),
+                            style = kit.text(Tokens.Type.H3, "onAccent"),
+                        )
+                    }
+                } else {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(Tokens.Radius.CONTROL.dp))
+                            .clickable(
+                                remember { MutableInteractionSource() },
+                                kit.ripple,
+                                role = Role.Button,
+                                onClick = { subPage = ConfigSubPage.MAIN },
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        BasicText(
+                            text = stringResource(android.R.string.ok),
+                            style = kit.text(Tokens.Type.H3, "accentText"),
+                        )
+                    }
+                }
+            }
+        },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 18.dp),
+        ) {
+            when (subPage) {
+                ConfigSubPage.MAIN -> {
+                    if (noticeText != null) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                                .clip(RoundedCornerShape(Tokens.Radius.CARD.dp))
+                                .background(kit.color("sunken"))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            BasicText(noticeText, style = kit.text(Tokens.Type.META, "muted"))
+                        }
+                    }
+
+                    // Always show Workspace, Project and Labels right at the top.
+                    val cardShape = RoundedCornerShape(Tokens.Radius.SURFACE.dp)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(cardShape)
+                            .background(kit.color("raised"))
+                            .border(1.dp, kit.color("borderSoft"), cardShape),
+                    ) {
+                        PickerRow(
+                            title = stringResource(R.string.quick_add_preset_workspace),
+                            value = currentWs?.name ?: stringResource(R.string.quick_add_preset_current),
+                            mutedValue = currentWs == null,
+                            onClick = { subPage = ConfigSubPage.WORKSPACE },
+                        )
+                        Hairline()
+                        PickerRow(
+                            title = stringResource(R.string.quick_add_preset_project),
+                            value = currentProj?.name?.let { "#$it" } ?: stringResource(R.string.quick_add_preset_none),
+                            mutedValue = currentProj == null,
+                            onClick = { subPage = ConfigSubPage.PROJECT },
+                        )
+                        Hairline()
+                        PickerRow(
+                            title = stringResource(R.string.quick_add_preset_labels),
+                            value = if (selectedLabels.isEmpty()) stringResource(R.string.quick_add_preset_none)
+                            else selectedLabels.joinToString(", ") { "@${it.name}" },
+                            mutedValue = selectedLabels.isEmpty(),
+                            onClick = { subPage = ConfigSubPage.LABELS },
+                        )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    SectionLabel(stringResource(R.string.quick_add_preset_priority))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ChoiceChip(
+                            label = stringResource(R.string.quick_add_preset_default),
+                            selected = priority == null,
+                            onClick = { priority = null },
+                        )
+                        for (p in 1..4) {
+                            ChoiceChip(
+                                label = "P$p",
+                                selected = priority == p,
+                                activeBg = kit.color("p${p}Soft"),
+                                activeFg = kit.color("p$p"),
+                                onClick = { priority = if (priority == p) null else p },
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    SectionLabel(stringResource(R.string.quick_add_preset_due))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ChoiceChip(
+                            label = stringResource(R.string.quick_add_preset_none),
+                            selected = due == null,
+                            onClick = { due = null },
+                        )
+                        ChoiceChip(
+                            label = stringResource(R.string.widget_today),
+                            selected = due == QuickAddPreset.DUE_TODAY,
+                            onClick = { due = if (due == QuickAddPreset.DUE_TODAY) null else QuickAddPreset.DUE_TODAY },
+                        )
+                        ChoiceChip(
+                            label = stringResource(R.string.widget_tomorrow),
+                            selected = due == QuickAddPreset.DUE_TOMORROW,
+                            onClick = { due = if (due == QuickAddPreset.DUE_TOMORROW) null else QuickAddPreset.DUE_TOMORROW },
+                        )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    SectionLabel(stringResource(R.string.quick_add_preset_text))
+                    KitInput(
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder = stringResource(R.string.quick_add_preset_text),
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    SectionLabel(stringResource(R.string.quick_add_preset_label))
+                    KitInput(
+                        value = label,
+                        onValueChange = { label = it },
+                        placeholder = stringResource(R.string.widget_quick_add_label),
+                    )
+                }
+
+                ConfigSubPage.WORKSPACE -> {
+                    OptionCard {
+                        SelectOptionRow(
+                            label = stringResource(R.string.quick_add_preset_current),
+                            selected = workspaceId == null,
+                            onClick = {
+                                workspaceId = null
+                                subPage = ConfigSubPage.MAIN
+                            },
+                        )
+                        for (ws in workspaces) {
+                            Hairline()
+                            SelectOptionRow(
+                                label = ws.name ?: "",
+                                selected = workspaceId == ws.id,
+                                onClick = {
+                                    if (workspaceId != ws.id) {
+                                        workspaceId = ws.id
+                                        val nextProjects = model?.pickableProjects(ws.id).orEmpty().map { it.id }.toSet()
+                                        if (projectId != null && projectId !in nextProjects) projectId = null
+                                        val nextLabels = model?.pickableLabels(ws.id).orEmpty().map { it.id }.toSet()
+                                        labelIds.retainAll { it in nextLabels }
+                                    }
+                                    subPage = ConfigSubPage.MAIN
+                                },
+                            )
+                        }
+                    }
+                    if (workspaces.isEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        BasicText(
+                            text = noticeText ?: stringResource(R.string.widget_open_app),
+                            style = kit.text(Tokens.Type.META, "muted"),
+                        )
+                    }
+                }
+
+                ConfigSubPage.PROJECT -> {
+                    OptionCard {
+                        SelectOptionRow(
+                            label = stringResource(R.string.quick_add_preset_none),
+                            selected = projectId == null,
+                            onClick = {
+                                projectId = null
+                                subPage = ConfigSubPage.MAIN
+                            },
+                        )
+                        for (p in projects) {
+                            Hairline()
+                            SelectOptionRow(
+                                label = p.name ?: "",
+                                selected = projectId == p.id,
+                                onClick = {
+                                    projectId = p.id
+                                    subPage = ConfigSubPage.MAIN
+                                },
+                            )
+                        }
+                    }
+                    if (projects.isEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        BasicText(
+                            text = noticeText ?: stringResource(R.string.widget_open_app),
+                            style = kit.text(Tokens.Type.META, "muted"),
+                        )
+                    }
+                }
+
+                ConfigSubPage.LABELS -> {
+                    if (labels.isEmpty()) {
+                        BasicText(
+                            text = noticeText ?: stringResource(R.string.widget_open_app),
+                            style = kit.text(Tokens.Type.META, "muted"),
+                        )
+                    } else {
+                        OptionCard {
+                            labels.forEachIndexed { idx, lbl ->
+                                if (idx > 0) Hairline()
+                                val checked = lbl.id in labelIds
+                                SelectOptionRow(
+                                    label = "@${lbl.name ?: ""}",
+                                    selected = checked,
+                                    onClick = {
+                                        if (checked) labelIds.remove(lbl.id) else labelIds.add(lbl.id)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    val kit = Kit.current
+    BasicText(
+        text = text,
+        modifier = Modifier.padding(bottom = 6.dp),
+        style = kit.text(Tokens.Type.HINT, "muted"),
+    )
+}
+
+@Composable
+private fun Hairline() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(Kit.current.color("borderSoft")),
+    )
+}
+
+@Composable
+private fun OptionCard(content: @Composable () -> Unit) {
+    val kit = Kit.current
+    val shape = RoundedCornerShape(Tokens.Radius.SURFACE.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(kit.color("raised"))
+            .border(1.dp, kit.color("borderSoft"), shape),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun PickerRow(title: String, value: String, mutedValue: Boolean, onClick: () -> Unit) {
+    val kit = Kit.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = Tokens.Size.PHONE_ROW.dp)
+            .clickable(remember { MutableInteractionSource() }, kit.ripple, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = kit.text(Tokens.Type.PROSE, "textStrong"),
+        )
+        Spacer(Modifier.width(12.dp))
+        BasicText(
+            text = value,
+            style = kit.text(Tokens.Type.BODY, if (mutedValue) "muted" else "accentText"),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(6.dp))
+        BasicText("›", style = kit.text(Tokens.Type.PROSE, "faint"))
+    }
+}
+
+@Composable
+private fun SelectOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    val kit = Kit.current
+    val accent = kit.color("accent")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = Tokens.Size.PHONE_ROW.dp)
+            .background(if (selected) kit.color("selectedRow") else Color.Transparent)
+            .clickable(remember { MutableInteractionSource() }, kit.ripple, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = kit.text(Tokens.Type.PROSE, if (selected) "textStrong" else "text"),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (selected) {
+            Canvas(Modifier.size(18.dp)) {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(size.width * 0.18f, size.height * 0.52f)
+                    lineTo(size.width * 0.42f, size.height * 0.76f)
+                    lineTo(size.width * 0.84f, size.height * 0.26f)
+                }
+                drawPath(p, accent, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    activeBg: Color = Kit.current.color("accentSoft"),
+    activeFg: Color = Kit.current.color("accentSoftText"),
+    onClick: () -> Unit,
+) {
+    val kit = Kit.current
+    val shape = RoundedCornerShape(Tokens.Radius.CHIP.dp)
+    val bg = if (selected) activeBg else kit.color("sunken")
+    val border = if (selected) activeFg.copy(alpha = 0.35f) else kit.color("borderSoft")
+    val textStyle = kit.text(Tokens.Type.BODY, "text").copy(color = if (selected) activeFg else kit.color("muted"))
+    Box(
+        Modifier
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(remember { MutableInteractionSource() }, kit.ripple, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        BasicText(label, style = textStyle)
+    }
+}
+
+@Composable
+private fun KitInput(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    val kit = Kit.current
+    val shape = RoundedCornerShape(Tokens.Radius.CONTROL.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(kit.color("sunken"))
+            .border(1.dp, kit.color("borderSoft"), shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            BasicText(placeholder, style = kit.text(Tokens.Type.PROSE, "faint"))
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = kit.text(Tokens.Type.PROSE, "textStrong"),
+            cursorBrush = SolidColor(kit.color("accent")),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
