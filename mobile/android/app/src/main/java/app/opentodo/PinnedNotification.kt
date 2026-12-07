@@ -323,13 +323,13 @@ object PinnedNotification {
               };
               function currentRoute() {
                 var p = (location.pathname || '').replace(/\/+$/, '') || '/';
-                if (p === '/' || p === '/today') return { kind: 'today', id: '', name: '' };
-                if (p === '/upcoming') return { kind: 'upcoming', id: '', name: '' };
-                if (p === '/inbox') return { kind: 'inbox', id: '', name: '' };
+                if (p === '/' || p === '/today') return { kind: 'today', id: '', name: '', help: 'today' };
+                if (p === '/upcoming') return { kind: 'upcoming', id: '', name: '', help: 'upcoming' };
+                if (p === '/inbox') return { kind: 'inbox', id: '', name: '', help: 'inbox' };
                 var mp = p.match(/^\/projects?\/([^\/]+)$/);
-                if (mp && mp[1] !== 'new') return { kind: 'project', id: decodeURIComponent(mp[1]), name: headingText() };
-                var mv = p.match(/^\/views\/([^\/]+)$/);
-                if (mv && mv[1] !== 'new') return { kind: 'view', id: decodeURIComponent(mv[1]), name: headingText() };
+                if (mp && mp[1] !== 'new') return { kind: 'project', id: decodeURIComponent(mp[1]), name: headingText(), help: 'project' };
+                var mv = p.match(/^\/views?\/([^\/]+)$/);
+                if (mv && mv[1] !== 'new') return { kind: 'view', id: decodeURIComponent(mv[1]), name: headingText(), help: 'saved-filter' };
                 return null;
               }
               function headingText() {
@@ -339,23 +339,33 @@ object PinnedNotification {
                 var parts = txt.split(/[›»\/]/);
                 return (parts[parts.length - 1] || txt).trim();
               }
-              function isPageMenu(menu) {
-                if (!menu || menu.querySelector('[data-opentodo-pin-item]')) return false;
-                if (menu.querySelector('[data-help-screen]')) return true;
-                if (lastTrigger) {
-                  if (lastTrigger.closest('[data-task-id], aside, nav')) return false;
-                  if (lastTrigger.closest('header, [data-page-header]') || lastTrigger.getAttribute('aria-haspopup') === 'menu') return true;
+              function isPageMenu(menu, route) {
+                if (!menu || !route) return false;
+                if (menu.querySelector('[data-submenu-back]')) return false;
+                if (menu.querySelector('[role="menuitem"][data-help-screen="' + route.help + '"]')) return true;
+                if (lastTrigger && !lastTrigger.closest('[role="alertdialog"], [role="dialog"], [data-task-id], aside, nav')) {
+                  var pageActions = lastTrigger.closest('header[data-page-header] [data-page-actions]');
+                  if (pageActions && pageActions.querySelector('button[data-help-screen="' + route.help + '"]:not([role="menuitem"])')) {
+                    var triggers = pageActions.querySelectorAll('button[aria-haspopup="menu"]');
+                    if (triggers.length > 0 && triggers[triggers.length - 1] === lastTrigger) return true;
+                  }
                 }
                 return false;
               }
               function mountMenuPin() {
                 var route = currentRoute();
-                if (!route) return;
                 var menus = document.querySelectorAll('[role="menu"]');
                 for (var i = 0; i < menus.length; i++) {
                   var menu = menus[i];
-                  if (!isPageMenu(menu)) continue;
-                  var sample = menu.querySelector('[role="menuitem"]');
+                  var existing = menu.querySelector('[data-opentodo-pin-item]');
+                  var ok = isPageMenu(menu, route);
+                  if (!ok) {
+                    if (existing) existing.remove();
+                    continue;
+                  }
+                  if (existing) continue;
+                  var helpItem = menu.querySelector('[role="menuitem"][data-help-screen="' + route.help + '"]');
+                  var sample = helpItem || menu.querySelector('[role="menuitem"]:not([data-danger])') || menu.querySelector('[role="menuitem"]');
                   if (!sample || !sample.parentElement) continue;
                   var targetKey = route.kind + ':' + (route.id || '');
                   var isPinned = curKey === targetKey;
@@ -389,7 +399,11 @@ object PinnedNotification {
                       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
                     };
                   })(route));
-                  sample.parentElement.appendChild(btn);
+                  if (helpItem && helpItem.parentElement) {
+                    helpItem.parentElement.insertBefore(btn, helpItem);
+                  } else {
+                    (menu.querySelector('[role="none"]') || sample.parentElement).appendChild(btn);
+                  }
                 }
               }
               function shouldShowSettings() {

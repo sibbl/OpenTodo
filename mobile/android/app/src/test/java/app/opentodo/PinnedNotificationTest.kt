@@ -162,4 +162,20 @@ class PinnedNotificationTest {
         assertEquals("Work Focus Renamed", afterMerge[0].name)
         assertEquals(0, afterMerge[0].rows.size)
     }
+
+    @Test fun settingsScriptTargetsOnlyTopRightPageOverflowMenus() {
+        val js = PinnedNotification.settingsScript(
+            title = "Pinned view",
+            buttonLabel = "Configure",
+            status = "Off",
+            pinLabel = "Pin as notification",
+            unpinLabel = "Unpin notification",
+            activeKey = "",
+        )
+        assertTrue(js.contains("data-help-screen=\"' + route.help + '\""))
+        assertTrue(js.contains("help: 'saved-filter'"))
+        assertTrue(js.contains("data-submenu-back"))
+        assertTrue(js.contains("[role=\"alertdialog\"]"))
+        assertFalse(js.contains("getAttribute('aria-haspopup') === 'menu'"))
+    }
 }
