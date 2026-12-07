@@ -156,10 +156,10 @@ class PinnedNotificationTest {
         assertEquals("Work Focus", slice.projectName)
         assertEquals(listOf("vt2"), slice.rows.map { it.id })
 
-        // Merging an empty snapshot for v1 preserves previously captured rows.
+        // Merging a fresh empty snapshot for v1 clears completed rows so the notification stays in sync.
         val merged = SavedViewsCache.merge(incoming, """[{"id":"v1","name":"Work Focus Renamed","count":0,"rows":[]}]""")
         val afterMerge = SavedViewsCache.parse(merged)
         assertEquals("Work Focus Renamed", afterMerge[0].name)
-        assertEquals(2, afterMerge[0].rows.size)
+        assertEquals(0, afterMerge[0].rows.size)
     }
 }

@@ -20,3 +20,6 @@ The Android app SHALL offer an optional ongoing, silent pinned notification disp
 #### Scenario: Offline completion from pinned notification
 - **WHEN** the device is offline and the user taps a task's completion circle in the pinned notification
 - **THEN** the completion is queued locally as an op by the background run and converges with other devices on reconnect
+#### Scenario: Pin a custom saved view directly from its in-app menu
+- **WHEN** the user opens a saved Custom View (or Today, Upcoming, Inbox, or a Project) in the Android app, opens its page menu, and taps "Pin as notification"
+- **THEN** the app immediately pins that exact view as the ongoing interactive notification and updates the menu label to "Unpin notification"
