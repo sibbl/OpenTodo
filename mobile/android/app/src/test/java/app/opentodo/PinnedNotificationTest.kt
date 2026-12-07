@@ -173,6 +173,7 @@ class PinnedNotificationTest {
             activeKey = "",
         )
         assertTrue(js.contains("data-help-screen=\"' + route.help + '\""))
+        assertTrue(js.contains("if (p === '/' || p === '/inbox') return { kind: 'inbox'"))
         assertTrue(js.contains("help: 'saved-filter'"))
         assertTrue(js.contains("data-submenu-back"))
         assertTrue(js.contains("[role=\"alertdialog\"]"))

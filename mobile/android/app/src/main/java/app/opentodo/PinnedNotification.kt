@@ -323,9 +323,9 @@ object PinnedNotification {
               };
               function currentRoute() {
                 var p = (location.pathname || '').replace(/\/+$/, '') || '/';
-                if (p === '/' || p === '/today') return { kind: 'today', id: '', name: '', help: 'today' };
+                if (p === '/' || p === '/inbox') return { kind: 'inbox', id: '', name: '', help: 'inbox' };
+                if (p === '/today' || p === '/loop' || p === '/daily') return { kind: 'today', id: '', name: '', help: 'today' };
                 if (p === '/upcoming') return { kind: 'upcoming', id: '', name: '', help: 'upcoming' };
-                if (p === '/inbox') return { kind: 'inbox', id: '', name: '', help: 'inbox' };
                 var mp = p.match(/^\/projects?\/([^\/]+)$/);
                 if (mp && mp[1] !== 'new') return { kind: 'project', id: decodeURIComponent(mp[1]), name: headingText(), help: 'project' };
                 var mv = p.match(/^\/views?\/([^\/]+)$/);
