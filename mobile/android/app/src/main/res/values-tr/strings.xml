@@ -166,6 +166,14 @@
     <string name="notif_actions_title">Bildirim eylemleri</string>
     <string name="notif_actions_configure">Yapılandır</string>
     <string name="notif_actions_preview">Seçilen düğmeler (%1$d/%2$d)</string>
+    <!-- native-chrome-android: the native tab bar, worded as the web tab bar. -->
+    <string name="frame_search">Ara</string>
+    <string name="frame_add_task">Görev ekle</string>
+    <string name="frame_tabs">Birincil hedefler</string>
+    <plurals name="frame_tasks">
+        <item quantity="one">%d görev</item>
+        <item quantity="other">%d görev</item>
+    </plurals>
     <string name="swipe_actions_title">Kaydırma eylemleri</string>
     <string name="swipe_actions_configure">Yapılandır</string>
     <string name="swipe_actions_right">Sağa kaydır</string>
