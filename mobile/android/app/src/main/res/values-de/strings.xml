@@ -196,4 +196,8 @@
     <string name="pinned_view_unpin_action">Benachrichtigung lösen</string>
     <string name="pinned_view_pinned_toast">Als Benachrichtigung angepinnt: %1$s</string>
     <string name="pinned_view_unpinned_toast">Benachrichtigung gelöst</string>
+    <string name="sync_copy">Kopieren</string>
+    <string name="sync_copied">Kopiert</string>
+    <string name="sync_retry">Erneut versuchen</string>
+    <string name="sync_close">Schließen</string>
 </resources>

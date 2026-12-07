@@ -196,4 +196,8 @@
     <string name="pinned_view_unpin_action">Unpin notification</string>
     <string name="pinned_view_pinned_toast">Pinned as notification: %1$s</string>
     <string name="pinned_view_unpinned_toast">Notification unpinned</string>
+    <string name="sync_copy">Copy</string>
+    <string name="sync_copied">Copied</string>
+    <string name="sync_retry">Retry</string>
+    <string name="sync_close">Close</string>
 </resources>
