@@ -132,9 +132,7 @@ object SavedViewsCache {
         if (next.isEmpty()) return existingJson ?: "[]"
         val merged = JSONArray()
         for (v in next) {
-            val old = prev[v.id]
-            val useOldRows = v.rows.isEmpty() && v.count == 0 && old != null && old.rows.isNotEmpty()
-            val chosen = if (useOldRows && old != null) old.copy(name = v.name) else v
+            val chosen = v
             merged.put(
                 JSONObject().apply {
                     put("id", chosen.id)
@@ -366,18 +364,28 @@ object PinnedNotification {
                   btn.setAttribute('role', 'menuitem');
                   btn.setAttribute('data-opentodo-pin-item', '1');
                   btn.className = sample.className;
-                  btn.textContent = isPinned ? $qUnpin : $qPin;
+                  var bellSvg = isPinned
+                    ? '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>'
+                    : '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+                  btn.innerHTML = bellSvg + '<span></span>';
+                  btn.lastChild.textContent = isPinned ? $qUnpin : $qPin;
                   btn.addEventListener('click', (function (r) {
                     return function (ev) {
                       ev.preventDefault();
                       ev.stopPropagation();
-                      if (r.kind === 'view') syncSavedViews(true);
-                      try {
-                        window.opentodoNative && window.opentodoNative.postMessage(JSON.stringify({
-                          method: 'pinView',
-                          args: [r.kind, r.id || '', r.name || '']
-                        }));
-                      } catch (e) {}
+                      function sendPin() {
+                        try {
+                          window.opentodoNative && window.opentodoNative.postMessage(JSON.stringify({
+                            method: 'pinView',
+                            args: [r.kind, r.id || '', r.name || '']
+                          }));
+                        } catch (e) {}
+                      }
+                      if (r.kind === 'view') {
+                        syncSavedViews(true, sendPin);
+                      } else {
+                        sendPin();
+                      }
                       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
                     };
                   })(route));
@@ -478,14 +486,21 @@ object PinnedNotification {
                 }
                 return false;
               }
-              function syncSavedViews(force) {
-                if (!window.opentodoNative || !window.indexedDB) return;
+              function syncSavedViews(force, onDone) {
+                var doneCalled = false;
+                function finish() {
+                  if (doneCalled) return;
+                  doneCalled = true;
+                  if (typeof onDone === 'function') { try { onDone(); } catch (e) {} }
+                }
+                if (!window.opentodoNative || !window.indexedDB) { finish(); return; }
                 var req;
-                try { req = indexedDB.open('opentodo'); } catch (e) { return; }
+                try { req = indexedDB.open('opentodo'); } catch (e) { finish(); return; }
+                req.onerror = finish;
                 req.onsuccess = function () {
                   var db = req.result;
                   try {
-                    if (!db.objectStoreNames.contains('views')) { db.close(); return; }
+                    if (!db.objectStoreNames.contains('views')) { db.close(); finish(); return; }
                     var stores = ['views'];
                     if (db.objectStoreNames.contains('tasks')) stores.push('tasks');
                     if (db.objectStoreNames.contains('projects')) stores.push('projects');
@@ -555,24 +570,31 @@ object PinnedNotification {
                           lastViewsHash = payload;
                           window.opentodoNative.postMessage(JSON.stringify({ method: 'publishSavedViews', args: [payload] }));
                         }
-                      } catch (e) {} finally { db.close(); }
+                      } catch (e) {} finally { db.close(); finish(); }
                     };
-                    tx.onerror = function () { db.close(); };
-                  } catch (e) { try { db.close(); } catch (e2) {} }
+                    tx.onerror = function () { db.close(); finish(); };
+                  } catch (e) { try { db.close(); } catch (e2) {} finish(); }
                 };
               }
-              function scheduleSync() {
+              var quickTimer = null;
+              function scheduleSync(fast) {
                 if (syncTimer) clearTimeout(syncTimer);
-                syncTimer = setTimeout(function () { syncSavedViews(false); }, 600);
+                syncTimer = setTimeout(function () { syncSavedViews(false); }, fast ? 250 : 600);
+                if (fast) {
+                  if (quickTimer) clearTimeout(quickTimer);
+                  quickTimer = setTimeout(function () { syncSavedViews(true); }, 950);
+                }
               }
               function tick() {
                 mountSettings();
                 mountMenuPin();
-                scheduleSync();
+                scheduleSync(false);
               }
               function start() {
                 tick();
                 new MutationObserver(tick).observe(document.documentElement, { childList: true, subtree: true });
+                document.addEventListener('click', function () { scheduleSync(true); }, true);
+                document.addEventListener('change', function () { scheduleSync(true); }, true);
               }
               if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
               else start();
@@ -758,6 +780,23 @@ class PinnedNotificationReceiver : BroadcastReceiver() {
         if (intent.action != PinnedNotification.ACTION_COMPLETE) return
         val taskId = intent.getStringExtra(PinnedNotification.EXTRA_TASK_ID) ?: return
         val date = intent.getStringExtra(PinnedNotification.EXTRA_DATE)
-        WidgetStore.complete(context, taskId, date)
+        val prefs = Prefs(context)
+        val model = WidgetModel.parse(prefs.widget)
+        when {
+            model != null && model.canComplete && date != null && model.row(taskId, date) != null ->
+                WidgetStore.complete(context, taskId, date)
+            model != null && model.canComplete && model.row(taskId, null) != null ->
+                WidgetStore.complete(context, taskId, null)
+            else -> {
+                // Task lives only in a custom saved view (not in Today/Inbox/Projects/Upcoming):
+                // mark pending locally so the pinned notification updates immediately and queue completion.
+                prefs.widgetPending = WidgetPending.toJson(
+                    WidgetPending.add(WidgetPending.parse(prefs.widgetPending), taskId, System.currentTimeMillis()),
+                )
+                prefs.queueWidgetCompletion(taskId)
+                PinnedNotification.refreshIfActive(context)
+                HiddenRun.enqueueWidgetRun(context)
+            }
+        }
     }
 }
