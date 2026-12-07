@@ -35,6 +35,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /**
@@ -63,7 +64,34 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
         // android-widget-list D2: a widget run takes every tick queued so far; a later run of the
         // chain that finds the queue empty has nothing to do.
-        val path = if (inputData.getBoolean(WIDGET_RUN, false)) WidgetStore.takeCompletePath(applicationContext) ?: return Result.success()
+        val path = if (inputData.getBoolean(WIDGET_RUN, false)) {
+            val prefs = Prefs(applicationContext)
+            val taskIds = prefs.takeWidgetQueue()
+            val habitEntries = prefs.takeHabitQueue()
+            if (taskIds.isEmpty() && habitEntries.isEmpty()) return Result.success()
+            val model = HabitModel.parse(prefs.widget)
+            val tz = TimeZone.getDefault().id
+            val fallbackHabits = ArrayList<String>()
+            val retryHabits = ArrayList<String>()
+            var appliedViaRest = false
+            for (entry in habitEntries) {
+                val action = HabitCompat.parseWireEntry(entry)
+                if (action == null) continue
+                val body = HabitCompat.restLogBody(action, model?.habit(action.id), tz)
+                when (withContext(Dispatchers.IO) { postHabitLog(origin, action.id, body) }) {
+                    HabitRestResult.OK -> appliedViaRest = true
+                    HabitRestResult.RETRY -> retryHabits += entry
+                    HabitRestResult.FALLBACK -> fallbackHabits += entry
+                }
+            }
+            if (retryHabits.isNotEmpty()) {
+                for (id in taskIds) prefs.queueWidgetCompletion(id)
+                for (e in retryHabits) prefs.queueHabitAction(e, coalesce = false)
+                for (e in fallbackHabits) prefs.queueHabitAction(e, coalesce = false)
+                if (runAttemptCount + 1 < ACTION_ATTEMPTS) return Result.retry()
+            }
+            WidgetStore.widgetActionPath(taskIds, fallbackHabits) ?: if (appliedViaRest) "/" else return Result.success()
+        }
         else if (addText != null && addId != null) QuickAddNotification.replyPath(addText, addId)
         else inputData.getString("path")?.takeIf { it.startsWith("/") } ?: "/"
         var result: String? = null
@@ -138,6 +166,40 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
             code in 200..499
         } catch (e: Exception) {
             false
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private enum class HabitRestResult { OK, RETRY, FALLBACK }
+
+    /**
+     * Logs a widget habit toggle directly through `POST /api/v1/habits/{id}/log` using the
+     * WebView's session cookie so the server writes genuine op-log entries immediately without
+     * relying on DOM rendering in a hidden 0x0 WebView. Falls back to WebView if unsupported.
+     */
+    private fun postHabitLog(origin: String, habitId: String, jsonBody: String): HabitRestResult {
+        val url = "$origin/api/v1/habits/${URLEncoder.encode(habitId, "UTF-8")}/log"
+        val cookies = try { CookieManager.getInstance().getCookie(origin) } catch (e: Exception) { null }
+        if (cookies.isNullOrBlank()) return HabitRestResult.FALLBACK
+        val conn = try { URL(url).openConnection() as HttpURLConnection } catch (e: Exception) { return HabitRestResult.RETRY }
+        return try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 15_000
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Origin", origin)
+            conn.setRequestProperty("Sec-Fetch-Site", "same-origin")
+            conn.setRequestProperty("Cookie", cookies)
+            conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+            when (val code = conn.responseCode) {
+                in 200..299 -> HabitRestResult.OK
+                in 500..599 -> HabitRestResult.RETRY
+                else -> HabitRestResult.FALLBACK
+            }
+        } catch (e: Exception) {
+            HabitRestResult.RETRY
         } finally {
             conn.disconnect()
         }
