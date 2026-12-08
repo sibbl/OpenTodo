@@ -27,6 +27,14 @@ object WidgetStore {
         val model = WidgetModel.parse(json) ?: return
         val prefs = Prefs(context)
         val before = prefs.widget
+        if (model.locked) {
+            prefs.savedViews = null
+            val config = PinnedViewConfig.parse(prefs.pinnedView)
+            if (model.count == 0 && !org.json.JSONObject(json).has("actions")) {
+                prefs.pinnedView = null
+                PinnedNotification.cancel(context)
+            } else if (config.viewName != null) prefs.pinnedView = config.copy(viewName = null).toJson()
+        }
         prefs.widget = json
         // android-widget-list D2: a completion the publication confirms (the row is gone) is done.
         val pending = WidgetPending.parse(prefs.widgetPending)
@@ -52,6 +60,7 @@ object WidgetStore {
         prefs.widget = null
         prefs.widgetPending = null
         prefs.pinnedView = null
+        prefs.savedViews = null
         prefs.clearCalendarOffsets()
         prefs.clearWidgetProjects()
         prefs.clearWidgetThemes()

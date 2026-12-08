@@ -190,9 +190,9 @@ class Bridge(
                 val name = args.optString(2, "")
                 main.post { host.pinView(kind, vid, name) }
             }
-            "publishSavedViews" -> {
+            "publishSavedViews" -> if (host != null) {
                 val prefs = Prefs(context)
-                prefs.savedViews = SavedViewsCache.merge(prefs.savedViews, args.optString(0, "[]"))
+                prefs.savedViews = if (WidgetModel.parse(prefs.widget)?.locked == false) SavedViewsCache.snapshot(args.optString(0, "[]")) else null
                 PinnedNotification.refreshIfActive(context)
             }
             // shell-push D5: only the visible app may start the distributor's link screen (host).
@@ -312,7 +312,7 @@ class Bridge(
         fun script(app: String, caps: List<String>, play: Boolean = false, textScale: Float = 1f): String = """
             (function () {
               if (window.opentodoShell || !window.opentodoNative) return;
-              var nat = window.opentodoNative, seq = 0, waiting = {};
+              var nat = window.opentodoNative, seq = 0, waiting = {}, pinnedUnlocked = false;
               nat.onmessage = function (e) {
                 var m; try { m = JSON.parse(e.data) } catch (x) { return }
                 var w = waiting[m.id]; if (w) { delete waiting[m.id]; w(m.result) }
@@ -328,7 +328,14 @@ class Bridge(
                 scheduleReminders: function (json) { return call('scheduleReminders', [String(json)]) },
                 scheduleGeofences: function (json) { return call('scheduleGeofences', [String(json)]) },
                 testNotification: function () { return call('testNotification', []) },
-                publishWidget: function (json) { send('publishWidget', [String(json)]) },
+                publishWidget: function (json) {
+                  send('publishWidget', [String(json)])
+                  try {
+                    var unlocked = JSON.parse(json).locked === false
+                    if (unlocked && !pinnedUnlocked) document.dispatchEvent(new Event('opentodo-pinned-refresh'))
+                    pinnedUnlocked = unlocked
+                  } catch (_) {}
+                },
                 publishFocus: function (json) { send('publishFocus', [String(json)]) },
                 biometricStore: function (key) { return call('biometricStore', [String(key)]) },
                 biometricRead: function () { return call('biometricRead', []) },

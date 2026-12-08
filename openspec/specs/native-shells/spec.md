@@ -958,3 +958,12 @@ The Android app SHALL offer an optional ongoing, silent pinned notification disp
 #### Scenario: Pin a custom saved view directly from its in-app menu
 - **WHEN** the user opens a saved Custom View (or Today, Upcoming, Inbox, or a Project) in the Android app, opens its page menu, and taps "Pin as notification"
 - **THEN** the app immediately pins that exact view as the ongoing interactive notification and updates the menu label to "Unpin notification"
+
+### Requirement: Respect lock-screen and saved-view scope
+
+The public notification SHALL omit project and saved-view names. Saved-view rows SHALL match the engine’s filter semantics.
+
+#### Scenario: Public version
+
+- **WHEN** the system shows the public notification
+- **THEN** only generic information is shown

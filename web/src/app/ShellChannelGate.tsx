@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from 'react'
 import { lazy } from '../lib/lazy'
 import { shell } from '../lib/shell'
 
+const PinnedViewPublisher = lazy(() => import('./PinnedViewPublisher'))
 const Host = lazy(() => import('./ShellChannelHost'))
 
 /** Whether this page runs in a shell that offers the channel. */
@@ -13,6 +14,8 @@ export function channelOffered(): boolean {
 }
 
 export function ShellChannelGate(): ReactNode {
-  if (!channelOffered()) return null
-  return <Suspense fallback={null}><Host /></Suspense>
+  return <>
+    {channelOffered() && <Suspense fallback={null}><Host /></Suspense>}
+    {'__opentodoPinnedSettings' in window && <Suspense fallback={null}><PinnedViewPublisher /></Suspense>}
+  </>
 }

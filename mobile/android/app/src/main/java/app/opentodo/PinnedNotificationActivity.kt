@@ -92,7 +92,7 @@ class PinnedNotificationActivity : ComponentActivity() {
         val prefs = Prefs(this)
         val initial = PinnedNotification.config(this)
         val model = WidgetModel.parse(prefs.widget)
-        val savedViews = SavedViewsCache.parse(prefs.savedViews)
+        val savedViews = if (model?.locked == false) SavedViewsCache.parse(prefs.savedViews) else emptyList()
         val theme = KitTheme(object : ThemeStore {
             override fun load() = prefs.theme
             override fun save(json: String) { prefs.theme = json }

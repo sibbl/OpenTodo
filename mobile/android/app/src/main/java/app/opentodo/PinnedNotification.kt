@@ -110,6 +110,7 @@ object SavedViewsCache {
                         id = rid,
                         title = if (r.isNull("title")) null else r.optString("title").take(200).ifEmpty { null },
                         time = if (r.isNull("time")) null else r.optString("time").take(20).ifEmpty { null },
+                        due = if (r.isNull("due")) null else r.optString("due").takeIf { it.matches(Regex("""\d{4}-\d\d-\d\d""")) },
                         date = if (r.isNull("date")) null else r.optString("date").take(10).ifEmpty { null },
                         project = if (r.isNull("project")) null else r.optString("project").take(80).ifEmpty { null },
                         priority = r.optInt("priority", 0).coerceIn(0, 4),
@@ -125,14 +126,12 @@ object SavedViewsCache {
         return out
     }
 
-    /** Merges newly published views with existing ones, preserving richer row lists for views not currently open. */
-    fun merge(existingJson: String?, incomingJson: String?): String {
-        val prev = parse(existingJson).associateBy { it.id }
+    /** Serialize only the bounded rows from this publication, including authoritative empty views. */
+    fun snapshot(incomingJson: String?): String {
         val next = parse(incomingJson)
-        if (next.isEmpty()) return existingJson ?: "[]"
+        if (next.isEmpty()) return "[]"
         val merged = JSONArray()
-        for (v in next) {
-            val chosen = v
+        for (chosen in next) {
             merged.put(
                 JSONObject().apply {
                     put("id", chosen.id)
@@ -147,6 +146,7 @@ object SavedViewsCache {
                                         put("id", r.id)
                                         if (r.title != null) put("title", r.title)
                                         if (r.time != null) put("time", r.time)
+                                        if (r.due != null) put("due", r.due)
                                         if (r.date != null) put("date", r.date)
                                         if (r.project != null) put("project", r.project)
                                         put("priority", r.priority)
@@ -213,13 +213,13 @@ data class PinnedViewSlice(
             PinnedViewConfig.Kind.VIEW -> {
                 val sv = savedViews.firstOrNull { it.id == config.viewId }
                 if (sv == null) {
-                    PinnedViewSlice(0, emptyList(), 0, upcomingDates = false, projectName = config.viewName, missingProject = config.viewId.isNullOrEmpty())
+                    PinnedViewSlice(0, emptyList(), 0, upcomingDates = false, missingProject = config.viewId.isNullOrEmpty())
                 } else {
-                    val visible = if (model.locked) emptyList() else sv.rows.filterNot { it.id in pending }
-                    val hidden = if (model.locked) 0 else sv.rows.count { it.id in pending }
+                    val visible = if (model.locked) emptyList() else sv.rows.filterNot { WidgetPending.key(it.id, it.date) in pending || it.id in pending }
+                    val hidden = if (model.locked) 0 else sv.rows.size - visible.size
                     val count = (sv.count - hidden).coerceAtLeast(0)
                     val shown = visible.take(MAX_ROWS)
-                    PinnedViewSlice(count, shown, (count - shown.size).coerceAtLeast(0), upcomingDates = true, projectName = sv.name)
+                    PinnedViewSlice(count, shown, (count - shown.size).coerceAtLeast(0), upcomingDates = true, projectName = sv.name.takeUnless { model.locked })
                 }
             }
         }
@@ -246,7 +246,8 @@ object PinnedNotification {
     fun config(context: Context): PinnedViewConfig = PinnedViewConfig.parse(Prefs(context).pinnedView)
 
     fun saveAndRefresh(context: Context, config: PinnedViewConfig) {
-        Prefs(context).pinnedView = if (config.enabled) config.toJson() else null
+        // Names come from the latest unlocked publication. Store only the selection.
+        Prefs(context).pinnedView = if (config.enabled) config.copy(viewName = null).toJson() else null
         if (config.enabled) show(context) else cancel(context)
     }
 
@@ -273,8 +274,8 @@ object PinnedNotification {
             PinnedViewConfig.Kind.INBOX -> context.getString(R.string.widget_inbox)
             PinnedViewConfig.Kind.PROJECT -> model?.project(cfg.projectId)?.name ?: context.getString(R.string.widget_project)
             PinnedViewConfig.Kind.VIEW -> {
-                val sv = SavedViewsCache.parse(Prefs(context).savedViews).firstOrNull { it.id == cfg.viewId }
-                sv?.name ?: cfg.viewName ?: context.getString(R.string.pinned_view_title)
+                val name = if (model?.locked == false) SavedViewsCache.parse(Prefs(context).savedViews).firstOrNull { it.id == cfg.viewId }?.name else null
+                name ?: context.getString(R.string.pinned_view_title)
             }
         }
     }
@@ -460,46 +461,19 @@ object PinnedNotification {
               }
               var syncTimer = null;
               var lastViewsHash = '';
-              function evalBasicQuery(q, t, today, tomorrow, projById, labelById) {
-                var s = String(q || '').trim().toLowerCase();
-                if (!s) return false;
-                var due = t.due && t.due.date ? String(t.due.date) : (typeof t.due === 'string' ? t.due.slice(0, 10) : '');
-                var parts = s.split(/\s*\|\s*/);
-                for (var oi = 0; oi < parts.length; oi++) {
-                  var ands = parts[oi].split(/\s*&\s*/);
-                  var ok = true;
-                  for (var ai = 0; ai < ands.length; ai++) {
-                    var tok = ands[ai].trim();
-                    if (!tok) continue;
-                    var neg = false;
-                    if (tok[0] === '!') { neg = true; tok = tok.slice(1).trim(); }
-                    var m = false;
-                    if (tok === 'today') m = !!due && due <= today;
-                    else if (tok === 'overdue') m = !!due && due < today;
-                    else if (tok === 'tomorrow') m = due === tomorrow;
-                    else if (tok === 'no date' || tok === 'nodate') m = !due;
-                    else if (/^p[1-4]$/.test(tok)) m = Number(t.priority || 4) === Number(tok[1]);
-                    else if (tok[0] === '@') {
-                      var wantL = tok.slice(1);
-                      var tids = Array.isArray(t.labels) ? t.labels : [];
-                      for (var li = 0; li < tids.length; li++) {
-                        var ln = labelById[tids[li]];
-                        if (ln && ln.toLowerCase() === wantL) { m = true; break; }
-                      }
-                    } else if (tok[0] === '#') {
-                      var wantP = tok.slice(1);
-                      var pn = t.project_id && projById[t.project_id];
-                      if (pn && pn.toLowerCase() === wantP) m = true;
-                    } else {
-                      m = String(t.title || '').toLowerCase().indexOf(tok) >= 0;
-                    }
-                    if (neg) m = !m;
-                    if (!m) { ok = false; break; }
-                  }
-                  if (ok) return true;
-                }
-                return false;
-              }
+              var enginePublishes = false;
+              document.addEventListener('opentodo-pinned-views', function (event) {
+                if (!Array.isArray(event.detail)) return;
+                enginePublishes = true;
+                var payload = JSON.stringify(event.detail);
+                if (payload === lastViewsHash) return;
+                lastViewsHash = payload;
+                window.opentodoNative.postMessage(JSON.stringify({ method: 'publishSavedViews', args: [payload] }));
+              });
+              document.addEventListener('opentodo-pinned-refresh', function () {
+                lastViewsHash = '';
+                if (!enginePublishes) syncSavedViews(true);
+              });
               function syncSavedViews(force, onDone) {
                 var doneCalled = false;
                 function finish() {
@@ -507,7 +481,7 @@ object PinnedNotification {
                   doneCalled = true;
                   if (typeof onDone === 'function') { try { onDone(); } catch (e) {} }
                 }
-                if (!window.opentodoNative || !window.indexedDB) { finish(); return; }
+                if (enginePublishes || !window.opentodoNative || !window.indexedDB) { finish(); return; }
                 var req;
                 try { req = indexedDB.open('opentodo'); } catch (e) { finish(); return; }
                 req.onerror = finish;
@@ -518,7 +492,6 @@ object PinnedNotification {
                     var stores = ['views'];
                     if (db.objectStoreNames.contains('tasks')) stores.push('tasks');
                     if (db.objectStoreNames.contains('projects')) stores.push('projects');
-                    if (db.objectStoreNames.contains('labels')) stores.push('labels');
                     var tx = db.transaction(stores, 'readonly');
                     var reqs = {};
                     for (var i = 0; i < stores.length; i++) reqs[stores[i]] = tx.objectStore(stores[i]).getAll();
@@ -531,16 +504,13 @@ object PinnedNotification {
                         for (var i = 0; i < tasks.length; i++) taskById[tasks[i].id] = tasks[i];
                         var projById = {};
                         (reqs.projects && reqs.projects.result || []).forEach(function (p) { if (p && p.id && !p.deleted_at) projById[p.id] = p.name || ''; });
-                        var labelById = {};
-                        (reqs.labels && reqs.labels.result || []).forEach(function (l) { if (l && l.id && !l.deleted_at) labelById[l.id] = l.name || ''; });
                         var now = new Date();
                         var today = now.toISOString().slice(0, 10);
-                        var tomorrow = new Date(now.getTime() + 86400000).toISOString().slice(0, 10);
                         var route = currentRoute();
                         var domIds = null;
                         if (route && route.kind === 'view') {
                           domIds = [];
-                          document.querySelectorAll('[data-task-id]').forEach(function (el) {
+                          document.querySelectorAll('main [data-task-id]').forEach(function (el) {
                             var tid = el.getAttribute('data-task-id');
                             if (tid && domIds.indexOf(tid) < 0) domIds.push(tid);
                           });
@@ -554,6 +524,7 @@ object PinnedNotification {
                             overdue: !!(due && due < today),
                             priority: Number(t.priority || 4),
                             date: due,
+                            due: due,
                             time: time,
                             project: t.project_id ? (projById[t.project_id] || null) : null
                           };
@@ -567,10 +538,6 @@ object PinnedNotification {
                               var dt = taskById[domIds[di]];
                               if (dt) matched.push(dt);
                             }
-                          } else {
-                            for (var ti = 0; ti < tasks.length; ti++) {
-                              if (evalBasicQuery(v.query, tasks[ti], today, tomorrow, projById, labelById)) matched.push(tasks[ti]);
-                            }
                           }
                           out.push({
                             id: v.id,
@@ -580,7 +547,7 @@ object PinnedNotification {
                           });
                         }
                         var payload = JSON.stringify(out);
-                        if (force || payload !== lastViewsHash) {
+                        if (!enginePublishes && (force || payload !== lastViewsHash)) {
                           lastViewsHash = payload;
                           window.opentodoNative.postMessage(JSON.stringify({ method: 'publishSavedViews', args: [payload] }));
                         }
@@ -647,7 +614,7 @@ object PinnedNotification {
             PinnedViewConfig.Kind.UPCOMING -> context.getString(R.string.widget_upcoming)
             PinnedViewConfig.Kind.INBOX -> context.getString(R.string.widget_inbox)
             PinnedViewConfig.Kind.PROJECT -> slice?.projectName ?: context.getString(R.string.widget_project)
-            PinnedViewConfig.Kind.VIEW -> slice?.projectName ?: cfg.viewName ?: context.getString(R.string.pinned_view_title)
+            PinnedViewConfig.Kind.VIEW -> slice?.projectName ?: context.getString(R.string.pinned_view_title)
         }
         val countText = slice?.count?.toString() ?: ""
 
@@ -723,7 +690,7 @@ object PinnedNotification {
                         rowView.setContentDescription(R.id.row_check, context.getString(R.string.widget_complete, title))
                         rowView.setOnClickPendingIntent(
                             R.id.row_check,
-                            completePending(context, idx, row.id, if (slice.upcomingDates) row.date else null),
+                            completePending(context, idx, cfg.targetKey(), row, if (slice.upcomingDates) row.date else null),
                         )
                     } else {
                         rowView.setViewVisibility(R.id.row_check, View.INVISIBLE)
@@ -749,7 +716,7 @@ object PinnedNotification {
             .setCustomContentView(compact)
             .setCustomBigContentView(expanded)
             .setContentIntent(openView)
-            .setPublicVersion(Focus.publicVersion(context, CHANNEL, "$viewTitle · $publicText"))
+            .setPublicVersion(Focus.publicVersion(context, CHANNEL, publicText))
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
@@ -775,12 +742,14 @@ object PinnedNotification {
         return bits.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
-    private fun completePending(context: Context, index: Int, taskId: String, date: String?): PendingIntent {
+    private fun completePending(context: Context, index: Int, target: String, row: WidgetModel.Row, date: String?): PendingIntent {
         val intent = Intent(context, PinnedNotificationReceiver::class.java)
             .setAction(ACTION_COMPLETE)
-            .putExtra(EXTRA_TASK_ID, taskId)
+            .putExtra("target", target)
+            .putExtra("due", row.due)
+            .putExtra(EXTRA_TASK_ID, row.id)
             .apply { if (date != null) putExtra(EXTRA_DATE, date) }
-            .setData(Uri.parse("opentodo-pinned-complete:$taskId/${date ?: ""}"))
+            .setData(Uri.parse("opentodo-pinned-complete:${row.id}/${date ?: ""}"))
         return PendingIntent.getBroadcast(
             context, CODE_ROW_COMPLETE_BASE + index, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -795,22 +764,17 @@ class PinnedNotificationReceiver : BroadcastReceiver() {
         val taskId = intent.getStringExtra(PinnedNotification.EXTRA_TASK_ID) ?: return
         val date = intent.getStringExtra(PinnedNotification.EXTRA_DATE)
         val prefs = Prefs(context)
-        val model = WidgetModel.parse(prefs.widget)
-        when {
-            model != null && model.canComplete && date != null && model.row(taskId, date) != null ->
-                WidgetStore.complete(context, taskId, date)
-            model != null && model.canComplete && model.row(taskId, null) != null ->
-                WidgetStore.complete(context, taskId, null)
-            else -> {
-                // Task lives only in a custom saved view (not in Today/Inbox/Projects/Upcoming):
-                // mark pending locally so the pinned notification updates immediately and queue completion.
-                prefs.widgetPending = WidgetPending.toJson(
-                    WidgetPending.add(WidgetPending.parse(prefs.widgetPending), taskId, System.currentTimeMillis()),
-                )
-                prefs.queueWidgetCompletion(taskId)
-                PinnedNotification.refreshIfActive(context)
-                HiddenRun.enqueueWidgetRun(context)
-            }
-        }
+        val model = WidgetModel.parse(prefs.widget) ?: return
+        val cfg = PinnedNotification.config(context)
+        val slice = PinnedViewSlice.resolve(cfg, model, WidgetStore.pending(context), SavedViewsCache.parse(prefs.savedViews))
+        if (!cfg.enabled || cfg.targetKey() != intent.getStringExtra("target") || !model.canComplete) return
+        val row = slice.rows.firstOrNull {
+            it.id == taskId && (if (slice.upcomingDates) it.date else null) == date && it.due == intent.getStringExtra("due")
+        } ?: return
+        val key = WidgetPending.key(taskId, date)
+        prefs.widgetPending = WidgetPending.toJson(WidgetPending.add(WidgetPending.parse(prefs.widgetPending), key, System.currentTimeMillis()))
+        prefs.queueWidgetCompletion(model.completion(row))
+        WidgetStore.redraw(context)
+        HiddenRun.enqueueWidgetRun(context)
     }
 }
