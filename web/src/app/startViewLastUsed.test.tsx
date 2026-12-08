@@ -137,6 +137,21 @@ describe('the Last used start view on launch', () => {
     await r.unmount()
   })
 
+  it('opens the project preset in Quick add before resolving a start view or project link', async () => {
+    const pid = await createProject({ name: 'Groceries' })
+    await setStartView('last')
+    await rememberList({ view: 'today' })
+    history.replaceState(null, '', `/?add=Milk&project=${pid}`)
+    const r = await launch()
+    try {
+      await waitFor(() => document.querySelector<HTMLTextAreaElement>('[data-quick-add-sheet] textarea')?.value === 'Milk', 'the draft opens')
+      expect(document.querySelector('[data-quick-add-presets]')?.textContent).toContain('#Groceries')
+      expect(openStartView).not.toHaveBeenCalled()
+      expect(location.pathname).toBe('/')
+      expect(await db.tasks.count()).toBe(0)
+    } finally { await r.unmount() }
+  })
+
   it('leaves a deep link or a notification tap alone', async () => {
     const pid = await createProject({ name: 'Groceries' })
     const tid = await createTask({ title: 'Milk' })

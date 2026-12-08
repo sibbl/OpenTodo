@@ -223,13 +223,12 @@ async function switchPresetWorkspace(workspace?: string, project?: string): Prom
   }
 }
 
-let pendingAdd: string | null = null
 let pendingAddPreset: QuickAddPreset | null = null
 let applied = 0
 let failed = 0
 let stopped = false
 let added: string[] = []
-resettable('shellActions', () => { pendingAdd = null; pendingAddPreset = null; added = []; stopped = false })
+resettable('shellActions', () => { pendingAddPreset = null; added = []; stopped = false })
 
 /** How many notification and widget actions this page has written; a background run waits for its own (shell-reminders-on D4). */
 export function reminderActionsApplied(): number {
@@ -260,18 +259,9 @@ export function notificationAddsSaved(): readonly string[] {
   return added
 }
 
-/** Text the quick-add widget asked to prefill; read once by the quick-add sheet. */
-export function takeQuickAddPrefill(): string | null {
-  const text = pendingAdd
-  pendingAdd = null
-  pendingAddPreset = null
-  return text
-}
-
 /** Structured preset the quick-add widget or shortcut asked to prefill; read once by QuickAddSheet. */
 export function takeQuickAddPreset(): QuickAddPreset | null {
   const preset = pendingAddPreset
-  pendingAdd = null
   pendingAddPreset = null
   return preset
 }
@@ -317,7 +307,6 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
   }
   else {
     if (action.workspace || action.project) await switchPresetWorkspace(action.workspace, action.project).catch(() => undefined)
-    pendingAdd = action.text
     pendingAddPreset = {
       text: action.text,
       ...(action.workspace ? { workspace: action.workspace } : {}),
@@ -327,7 +316,6 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
       ...(action.due ? { due: action.due } : {}),
     }
     if (!openQuickAdd()) {
-      pendingAdd = null
       pendingAddPreset = null
     }
   }

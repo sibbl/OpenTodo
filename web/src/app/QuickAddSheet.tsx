@@ -17,6 +17,7 @@ import { showBulkToast } from './bulk/toastStore'
 import { QuickAdd, type QuickAddInput } from './QuickAdd'
 import type { Route } from './router'
 import { t } from '../lib/i18n'
+import { switchTo } from '../lib/workspaces'
 import { takeQuickAddPreset, type QuickAddPreset } from '../lib/shellActions'
 import { useEffect, useMemo, useState } from 'react'
 import { addManyToList, addToList } from './reuseAdd'
@@ -121,9 +122,15 @@ export function QuickAddSheet({ open, onClose, anchor, route, userId }: {
         {showPresetBar && (
           <div data-quick-add-presets className="flex flex-wrap items-center gap-1.5 px-4 pb-2 text-meta">
             {presetWorkspace && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-muted">
-                {presetWorkspace.name}
-              </span>
+              <select aria-label={t('Workspace')} value={presetWorkspace.id}
+                className="rounded-full bg-surface-muted px-2 py-0.5 text-muted"
+                onChange={async (event) => {
+                  const workspace = event.target.value
+                  await switchTo(workspace)
+                  setPreset((p) => p && { ...p, workspace, project: undefined, labels: undefined })
+                }}>
+                {workspaces.list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
             )}
             {presetProject && (
               <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-ink">
