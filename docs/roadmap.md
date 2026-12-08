@@ -330,7 +330,7 @@ Why each milestone exists, and the order inside it, is in [ROADMAP.md](../ROADMA
 | `native-quick-add` | The add button opens a native quick-add sheet on Android with the web app's parser: tinted words, chips, dates, tools, Undo, pasted lines and More options (Settings → Native screens, beta). iOS with `native-lists-ios` | Shipped |
 | `tablet-shells` | iPad and Android tablets: keyboard shortcuts, a trackpad pointer, split view and resizable windows | Planned |
 | `native-tablet-android` | A sidebar, list and detail on Android tablets | Planned |
-| `wear-companion` | A Wear OS app: a tile, a complication, today's list, completing and adding by voice | Planned |
+| `wear-companion` | A Wear OS app: a tile, a complication, today's list, completing and adding by voice | Shipped in 1.17 |
 | `native-chrome-ios` | The same native set on iPhone and iPad | Planned |
 | `watch-companion-ios` | An Apple Watch app with complications | Planned |
 | `focus-live-activity` | Focus on the lock screen and the Dynamic Island | In progress (18 of 21) |
