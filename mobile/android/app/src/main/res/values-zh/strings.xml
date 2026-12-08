@@ -165,13 +165,6 @@
     <string name="notif_actions_title">通知操作</string>
     <string name="notif_actions_configure">配置</string>
     <string name="notif_actions_preview">已选按钮 (%1$d/%2$d)</string>
-    <!-- native-chrome-android: the native tab bar, worded as the web tab bar. -->
-    <string name="frame_search">搜索</string>
-    <string name="frame_add_task">添加任务</string>
-    <string name="frame_tabs">主要目标位置</string>
-    <plurals name="frame_tasks">
-        <item quantity="other">%d 项任务</item>
-    </plurals>
     <string name="swipe_actions_title">滑动操作</string>
     <string name="swipe_actions_configure">配置</string>
     <string name="swipe_actions_right">向右滑动</string>

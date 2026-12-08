@@ -9,6 +9,7 @@
     android:padding="8dp">
 
     <ImageView
+        android:id="@+id/quick_add_icon"
         android:layout_width="26dp"
         android:layout_height="26dp"
         android:contentDescription="@null"

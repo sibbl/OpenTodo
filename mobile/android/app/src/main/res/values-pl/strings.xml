@@ -168,16 +168,6 @@
     <string name="notif_actions_title">Akcje powiadomień</string>
     <string name="notif_actions_configure">Konfiguruj</string>
     <string name="notif_actions_preview">Wybrane przyciski (%1$d/%2$d)</string>
-    <!-- native-chrome-android: the native tab bar, worded as the web tab bar. -->
-    <string name="frame_search">Szukaj</string>
-    <string name="frame_add_task">Dodaj zadanie</string>
-    <string name="frame_tabs">Główne miejsca</string>
-    <plurals name="frame_tasks">
-        <item quantity="one">%d zadanie</item>
-        <item quantity="few">%d zadania</item>
-        <item quantity="many">%d zadań</item>
-        <item quantity="other">%d zadania</item>
-    </plurals>
     <string name="swipe_actions_title">Gesty przesunięcia</string>
     <string name="swipe_actions_configure">Konfiguruj</string>
     <string name="swipe_actions_right">W prawo</string>
