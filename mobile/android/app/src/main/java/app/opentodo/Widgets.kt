@@ -27,6 +27,15 @@ object WidgetStore {
         val model = WidgetModel.parse(json) ?: return
         val prefs = Prefs(context)
         val before = prefs.widget
+        if (model.locked) {
+            QuickAddOverlayPool.invalidateSession()
+            prefs.savedViews = null
+            val config = PinnedViewConfig.parse(prefs.pinnedView)
+            if (model.count == 0 && !org.json.JSONObject(json).has("actions")) {
+                prefs.pinnedView = null
+                PinnedNotification.cancel(context)
+            } else if (config.viewName != null) prefs.pinnedView = config.copy(viewName = null).toJson()
+        }
         prefs.widget = json
         // android-widget-list D2: a completion the publication confirms (the row is gone) is done.
         val now = System.currentTimeMillis()
@@ -60,6 +69,8 @@ object WidgetStore {
         prefs.widgetPending = null
         prefs.habitPending = null
         prefs.pinnedView = null
+        prefs.savedViews = null
+        QuickAddOverlayPool.invalidateSession()
         prefs.clearCalendarOffsets()
         prefs.clearWidgetProjects()
         prefs.clearWidgetThemes()
@@ -115,8 +126,11 @@ object WidgetStore {
         val pending = HabitPending.parse(prefs.habitPending)
         val effective = HabitPending.apply(habit, today, pending, now)
         val op = HabitPending.nextOp(effective, allowUpgradeFromTiny)
-        prefs.habitPending = HabitPending.toJson(HabitPending.record(pending, habitId, todayIso, op, habit.isAmount, now))
-        prefs.queueHabitAction(HabitPending.wireEntry(habitId, todayIso, op), coalesce = !habit.isAmount || op == HabitPending.OP_UNCHECK)
+        val amount = if (habit.isAmount && op == HabitPending.OP_CHECK) (effective.amount ?: 0.0) + (habit.step ?: 1.0) else null
+        prefs.habitPending = HabitPending.toJson(HabitPending.record(pending, habitId, todayIso, op, habit.isAmount, now, amount))
+        val wire = HabitPending.wireEntry(habitId, todayIso, op)
+        val entry = if (amount != null) "$wire~$amount" else wire
+        prefs.queueHabitAction(entry)
         redraw(context)
         HiddenRun.enqueueWidgetRun(context)
     }
@@ -157,15 +171,6 @@ object WidgetStore {
         prefs.queueWidgetCompletion(model.completion(row))
         redraw(context)
         HiddenRun.enqueueWidgetRun(context)
-    }
-
-    /**
-     * The address one background run executes every queued widget completion and habit toggle at,
-     * emptying both queues so each is sent once; null when nothing is queued.
-     */
-    fun takeCompletePath(context: Context): String? {
-        val prefs = Prefs(context)
-        return widgetActionPath(prefs.takeWidgetQueue(), prefs.takeHabitQueue())
     }
 
     fun completePath(taskIds: List<String>): String =

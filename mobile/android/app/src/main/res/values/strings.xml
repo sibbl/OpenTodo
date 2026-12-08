@@ -192,4 +192,5 @@
     <string name="sync_copied">Copied</string>
     <string name="sync_retry">Retry</string>
     <string name="sync_close">Close</string>
+    <string name="wear_action_failed">OpenTodo could not save a change from your watch.</string>
 </resources>

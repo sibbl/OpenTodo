@@ -188,4 +188,9 @@
     <string name="pinned_view_unpin_action">Desfijar notificación</string>
     <string name="pinned_view_pinned_toast">Fijada como notificación: %1$s</string>
     <string name="pinned_view_unpinned_toast">Notificación desfijada</string>
+    <string name="sync_copy">Copiar</string>
+    <string name="sync_copied">Copiado</string>
+    <string name="sync_retry">Reintentar</string>
+    <string name="sync_close">Cerrar</string>
+    <string name="wear_action_failed">OpenTodo no pudo guardar un cambio del reloj.</string>
 </resources>

@@ -187,4 +187,9 @@
     <string name="pinned_view_unpin_action">取消固定通知</string>
     <string name="pinned_view_pinned_toast">已固定为通知：%1$s</string>
     <string name="pinned_view_unpinned_toast">已取消固定通知</string>
+    <string name="sync_copy">复制</string>
+    <string name="sync_copied">已复制</string>
+    <string name="sync_retry">重试</string>
+    <string name="sync_close">关闭</string>
+    <string name="wear_action_failed">OpenTodo 无法保存手表上的一项更改。</string>
 </resources>

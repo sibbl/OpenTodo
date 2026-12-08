@@ -233,13 +233,11 @@ private fun QuickAddConfigSheet(
                                 kit.ripple,
                                 role = Role.Button,
                                 onClick = {
-                                    val validProject = currentProj?.id
-                                    val validLabels = selectedLabels.map { it.id }
                                     onSave(
                                         QuickAddPreset(
-                                            workspaceId = currentWs?.id,
-                                            projectId = validProject,
-                                            labelIds = validLabels,
+                                            workspaceId = workspaceId,
+                                            projectId = projectId,
+                                            labelIds = labelIds.toList(),
                                             priority = priority,
                                             due = due,
                                             text = text.trim(),

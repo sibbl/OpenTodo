@@ -121,6 +121,12 @@ class PinnedNotificationTest {
         val inbox = PinnedViewSlice.resolve(PinnedViewConfig(true, PinnedViewConfig.Kind.INBOX), model, emptySet())
         assertEquals(2, inbox.count)
         assertTrue(inbox.rows.isEmpty())
+        val config = PinnedViewConfig(true, PinnedViewConfig.Kind.VIEW, viewId = "v1", viewName = "Secret name")
+        val stale = SavedViewsCache.parse("""[{"id":"v1","name":"Secret name","rows":[{"id":"t1","title":"Secret task"}]}]""")
+        val custom = PinnedViewSlice.resolve(config, model, emptySet(), stale)
+        assertTrue(custom.rows.isEmpty())
+        assertNull(custom.projectName)
+        assertNull(PinnedViewSlice.resolve(config, model, emptySet()).projectName)
     }
 
     @Test fun rowMetaFormatsOverdueUpcomingAndTime() {
@@ -157,7 +163,7 @@ class PinnedNotificationTest {
         assertEquals(listOf("vt2"), slice.rows.map { it.id })
 
         // Merging a fresh empty snapshot for v1 clears completed rows so the notification stays in sync.
-        val merged = SavedViewsCache.merge(incoming, """[{"id":"v1","name":"Work Focus Renamed","count":0,"rows":[]}]""")
+        val merged = SavedViewsCache.snapshot("""[{"id":"v1","name":"Work Focus Renamed","count":0,"rows":[]}]""")
         val afterMerge = SavedViewsCache.parse(merged)
         assertEquals("Work Focus Renamed", afterMerge[0].name)
         assertEquals(0, afterMerge[0].rows.size)

@@ -487,6 +487,19 @@
             "$ref": "#/$defs/ShellWidgetInboxRow"
           },
           "maxItems": 50
+        },
+        "todayCount": {
+          "type": "integer"
+        },
+        "todayTasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetTodayRow"
+          },
+          "maxItems": 50
+        },
+        "upcoming": {
+          "$ref": "#/$defs/ShellWidgetUpcoming"
         }
       },
       "required": [
@@ -559,6 +572,10 @@
           "maxLength": 10,
           "description": "The logical today, `YYYY-MM-DD`."
         },
+        "snoozeUntil": {
+          "type": "boolean",
+          "description": "The background engine accepts an absolute reminder snooze instant."
+        },
         "dayStart": {
           "type": "integer",
           "description": "The minutes after midnight the day starts."
@@ -608,7 +625,7 @@
           "items": {
             "$ref": "#/$defs/ShellWidgetWorkspaceInbox"
           },
-          "maxItems": 20
+          "maxItems": 50
         },
         "deadlineDates": {
           "const": true,
@@ -616,6 +633,10 @@
         },
         "badge": {
           "$ref": "#/$defs/ShellWidgetBadge"
+        },
+        "wearQuickAddDestination": {
+          "type": "boolean",
+          "description": "The web app accepts explicit workspace and project identifiers on background quick add."
         }
       },
       "required": [

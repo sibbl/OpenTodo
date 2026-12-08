@@ -44,6 +44,8 @@ object WidgetMetaCompat {
               }
               var req;
               try { req = indexedDB.open('opentodo'); } catch (e) { emit(data); return; }
+              // Only the web app may create its schema on a fresh install.
+              req.onupgradeneeded = function () { req.transaction.abort(); };
               req.onerror = function () { emit(data); };
               req.onsuccess = function () {
                 var db = req.result;
@@ -222,7 +224,7 @@ object WidgetMetaCompat {
                           var ws = taskWs(tk);
                           (byWsInbox[ws] = byWsInbox[ws] || []).push(tk);
                         }
-                        data.workspaceInboxes = wsList.slice(0, 20).map(function (w) {
+                        data.workspaceInboxes = wsList.slice(0, 50).map(function (w) {
                           var list = byWsInbox[w.id] || [];
                           return {
                             workspaceId: w.id,

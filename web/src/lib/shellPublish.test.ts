@@ -7,7 +7,7 @@ import { inboxUrgency, shellCalendar, shellCompleted, shellHabits, shellInbox, s
 import { occurrenceId } from './ids'
 import { Partition } from './workspaces'
 import { progressMap } from './subtasks'
-import type { HabitTally, Label, Reminder, Task, Workspace } from './types'
+import type { HabitTally, Label, Project, Reminder, Task, Workspace } from './types'
 import type { WorkspaceState } from './workspaces'
 
 const NOW = Date.UTC(2026, 9, 22, 12, 0)
@@ -114,6 +114,7 @@ describe('the widgets\' Today list', () => {
     const inProject = tasks.map((t) => (t.id === 'late' ? { ...t, project_id: 'p1' } : t))
     const w = shellWidget(inProject, today, NOW, false, null, [{ id: 'p1', name: 'Home' }])
     expect(w.actions).toEqual(['complete', 'complete-on', 'habit-check'])
+    expect(w.snoozeUntil).toBe(true)
     expect(w.tasks.find((r) => r.id === 'late')).toMatchObject({ project: 'Home', date: '2026-10-20', overdue: true })
     // The Inbox has no project name; a task due today carries no date.
     const now = w.tasks.find((r) => r.id === 'now')!
@@ -541,8 +542,8 @@ describe('workspace-scoped widget publication (android-view-widget)', () => {
     current: 'w-personal',
     defaultId: 'w-personal',
     list: [
-      { id: 'w-personal', name: 'Personal', personal: true, role: 'owner' } as WorkspaceState['list'][number],
-      { id: 'w-work', name: 'Work', personal: false, role: 'owner' } as WorkspaceState['list'][number],
+      { id: 'w-personal', name: 'Personal', default: true, role: 'owner', icon: '', color: '', ownerId: 'owner' },
+      { id: 'w-work', name: 'Work', default: false, role: 'owner', icon: '', color: '', ownerId: 'owner' },
     ],
   }
 
@@ -578,6 +579,18 @@ describe('workspace-scoped widget publication (android-view-widget)', () => {
       { workspaceId: 'w-personal', count: 1, tasks: [{ id: 'i-personal', title: 'Sort mail', priority: 4 }] },
       { workspaceId: 'w-work', count: 1, tasks: [{ id: 'i-work', title: 'Triage PR', priority: 4 }] },
     ])
+  })
+
+  it('keeps a small workspace visible when another fills the global Today list', () => {
+    const tasks = Array.from({ length: 60 }, (_, i) => task('busy-' + i, { due: { date: '2026-04-20' } }))
+    tasks.push(task('work-only', { workspace_id: 'w-work', due: { date: '2026-04-20' } }))
+    const partition = new Partition(wsState.defaultId, wsState.list.map((w) => w.id), [], tasks)
+    const scopes = shellWorkspaceInboxes(tasks, tasks, false, {
+      workspaces: wsState, schedule: { today: '2026-04-20', now: NOW, partition },
+    })
+    expect(scopes[0].todayCount).toBe(60)
+    expect(scopes[0].todayTasks).toHaveLength(50)
+    expect(scopes[1].todayTasks?.map((row) => row.id)).toEqual(['work-only'])
   })
 
   it('omits names and rows while locked', () => {

@@ -186,4 +186,13 @@
     <string name="pinned_view_unpin_action">Odepnij powiadomienie</string>
     <string name="pinned_view_pinned_toast">Przypięto jako powiadomienie: %1$s</string>
     <string name="pinned_view_unpinned_toast">Odpięto powiadomienie</string>
+    <string name="widget_habit_tiny">Mały nawyk</string>
+    <string name="widget_habit_tiny_check">Zapisz małą wersję: %1$s</string>
+    <string name="widget_habit_show_tiny">Przycisk małego nawyku</string>
+    <string name="widget_habit_show_tiny_desc">Pokaż drugi przycisk w prawym dolnym rogu, aby zapisać małą wersję</string>
+    <string name="sync_copy">Kopiuj</string>
+    <string name="sync_copied">Skopiowano</string>
+    <string name="sync_retry">Spróbuj ponownie</string>
+    <string name="sync_close">Zamknij</string>
+    <string name="wear_action_failed">OpenTodo nie mogło zapisać zmiany z zegarka.</string>
 </resources>

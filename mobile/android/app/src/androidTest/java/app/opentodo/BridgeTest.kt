@@ -148,6 +148,10 @@ class BridgeTest {
                         const tasks = tx.objectStore('tasks');
                         tasks.put({ id: 'read', habit: true });
                         const today = '2026-12-07';
+                        tasks.put({ id: 'walk', habit: true, recurrence: 'every mon, wed, fri', due: { date: today } });
+                        for (const date of ['2026-11-27', '2026-12-02', '2026-12-04']) {
+                            tasks.put({ id: 'walk-' + date, series_id: 'walk', occurrence_date: date, completed_at: Date.parse(date) });
+                        }
                         // Today is pending. One skip bridges the 1,000 check-ins, then a gap ends the streak.
                         for (let ago = 1; ago <= 1003; ago++) {
                             if (ago === 1002) continue;
@@ -169,7 +173,41 @@ class BridgeTest {
             val habit = HabitModel.parse(prefs.widget)!!.habit("read")!!
             assertEquals(1000, habit.streak)
             assertEquals(28, habit.days.size)
+            val scheduled = HabitModel.parse(prefs.widget)!!.habit("walk")!!
+            assertEquals(2, scheduled.streak)
+            assertEquals("blank", scheduled.days.first { it.day == "2026-12-06" }.state)
+            assertEquals("missed", scheduled.days.first { it.day == "2026-11-30" }.state)
         }
+    }
+
+    @Test fun cancellingAnArmedSwipeRestoresTheRowWithoutCompletingIt() {
+        server.rootPage = """<ul><li data-task-id="t" data-swipeable><span data-row-controls><button>Done</button></span></li></ul>"""
+        val (_, web) = open()
+        val setup = """
+            (() => {
+              window.__opentodoSwipeUpdate(JSON.stringify({ custom: true, right: [{ id: 'complete', tone: 'success', label: 'Done' }], left: [] }), '');
+              const row = document.querySelector('li'), controls = row.firstElementChild;
+              let completions = 0;
+              controls.querySelector('button').onclick = () => completions++;
+              const fire = (type, x, id = 1) => row.dispatchEvent(new PointerEvent(type, {
+                pointerType: 'touch', pointerId: id, clientX: x, clientY: 40, bubbles: true, cancelable: true
+              }));
+              fire('pointerdown', 50);
+              fire('pointermove', 150);
+              const armed = controls.style.transform;
+              fire('pointercancel', 150, 2);
+              const otherPointer = controls.style.transform;
+              fire('pointercancel', 150);
+              fire('pointerup', 150);
+              const cancelled = completions;
+              fire('pointerdown', 50);
+              fire('pointermove', 150);
+              fire('pointerup', 150);
+              return [armed, otherPointer, controls.style.transform, cancelled, completions].join(',');
+            })()
+        """.trimIndent()
+        assertEquals("\"translateX(100px),translateX(100px),,0,1\"", web.js(setup))
+        web.waitForJs("document.querySelectorAll('[data-ot-swipe-tray]').length", "0")
     }
 
     @Test fun theBridgeIsThereOnTheServersOrigin() {

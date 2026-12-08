@@ -188,4 +188,9 @@
     <string name="pinned_view_unpin_action">Rimuovi notifica fissata</string>
     <string name="pinned_view_pinned_toast">Fissata come notifica: %1$s</string>
     <string name="pinned_view_unpinned_toast">Notifica rimossa</string>
+    <string name="sync_copy">Copia</string>
+    <string name="sync_copied">Copiato</string>
+    <string name="sync_retry">Riprova</string>
+    <string name="sync_close">Chiudi</string>
+    <string name="wear_action_failed">OpenTodo non ha potuto salvare una modifica dal tuo orologio.</string>
 </resources>

@@ -122,7 +122,7 @@ export function shellWidget(tasks: readonly Task[], today: string, now: number, 
       overdue,
     }
   })
-  return { updatedAt: now, locked, count: list.length, overdue: rows.filter((r) => r.overdue).length, tasks: locked ? [] : rows, actions: ['complete', 'complete-on', 'habit-check'] }
+  return { updatedAt: now, locked, count: list.length, overdue: rows.filter((r) => r.overdue).length, tasks: locked ? [] : rows, actions: ['complete', 'complete-on', 'habit-check'], snoozeUntil: true, wearQuickAddDestination: true }
 }
 
 /**
@@ -346,13 +346,27 @@ export function shellWorkspaceInboxes(tasks: readonly Task[], all: readonly Task
   workspaces: WorkspaceState
   projects?: readonly Project[]
   progress?: ReadonlyMap<string, Progress>
+  schedule?: { today: string; now: number; me?: string | null; partition: Partition }
 }): NonNullable<ShellWidgetData['workspaceInboxes']> {
-  return opts.workspaces.list.slice(0, 20).map((w) => {
+  const byWorkspace = new Map<string, Task[]>()
+  if (opts.schedule) for (const task of tasks) {
+    const id = opts.schedule.partition.taskRow(task)
+    const group = byWorkspace.get(id)
+    if (group) group.push(task)
+    else byWorkspace.set(id, [task])
+  }
+  return opts.workspaces.list.slice(0, 50).map((w) => {
     const slice = shellInbox(tasks, all, locked, {
       ...opts,
       workspaces: { ...opts.workspaces, current: w.id, all: false },
     })
-    return { workspaceId: w.id, count: slice.count, tasks: slice.tasks }
+    const inbox = { workspaceId: w.id, count: slice.count, tasks: slice.tasks }
+    if (!opts.schedule) return inbox
+    const { today, now, me, partition } = opts.schedule
+    const scoped = byWorkspace.get(w.id) ?? []
+    const day = shellWidget(scoped, today, now, locked, me, opts.projects, opts.progress, partition)
+    return { ...inbox, todayCount: day.count, todayTasks: day.tasks,
+      upcoming: shellUpcoming(scoped, today, locked, me, opts.projects, opts.progress, partition) }
   })
 }
 
@@ -543,6 +557,7 @@ async function publishToday(now = Date.now()): Promise<void> {
     ...(workspaces.list.length > 0 ? {
       workspaceInboxes: shellWorkspaceInboxes(open, tasks, locked, {
         display: inboxDisplay, workspaces, projects, progress, scoreOf,
+        schedule: partition && { today, now, me, partition },
       }),
     } : {}),
     // The Habit widget's active habits and 28-day history (android-habit-widget D1).

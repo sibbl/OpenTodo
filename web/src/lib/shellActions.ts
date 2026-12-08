@@ -35,6 +35,7 @@ export interface HabitUrlEntry {
   id: string
   date: string
   op: HabitActionOp
+  amount?: number
 }
 
 export interface QuickAddPreset {
@@ -88,6 +89,11 @@ export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
     if (!m || habits.length >= 50) continue
     const key = `${m[1]}@${m[2]}`
     const parsed: HabitUrlEntry = { id: m[1], date: m[2], op: m[3] as HabitActionOp }
+    if (m[4]) {
+      const amount = Number(m[4])
+      if (!Number.isFinite(amount) || amount < 0) continue
+      parsed.amount = amount
+    }
     if (seenHabit.has(key)) {
       const idx = habits.findIndex((h) => h.id === parsed.id && h.date === parsed.date)
       if (idx >= 0) habits[idx] = parsed
@@ -135,7 +141,7 @@ export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
 /** A widget tick naming its occurrence: `<taskId>@<YYYY-MM-DD>`. */
 const OCCURRENCE = /^(.+)@(\d{4}-\d{2}-\d{2})$/
 /** A Habit widget toggle: `<habitId>@<YYYY-MM-DD>:check|tiny|uncheck`. */
-const HABIT_ENTRY = /^(.+)@(\d{4}-\d{2}-\d{2}):(check|tiny|uncheck)$/
+const HABIT_ENTRY = /^(.+)@(\d{4}-\d{2}-\d{2}):(check|tiny|uncheck)(?:~([\d.eE+-]+))?$/
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
@@ -155,7 +161,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
  * so the shell tries it again later; true when it wrote its operation or had nothing left to do.
  */
 export async function applyReminderAction(id: string, action: ReminderAction, now = Date.now(), at?: number, until?: number): Promise<boolean> {
-  if (action === 'snooze') await snoozeReminder(id, until != null && until > now ? until : '10m', now)
+  if (action === 'snooze') await snoozeReminder(id, until ?? '10m', now)
   else if (action === 'dismiss') await dismissReminder(id, now)
   else {
     const r = await db.reminders.get(id)
@@ -239,15 +245,15 @@ export async function applyWidgetComplete(id: string, now = Date.now(), on?: str
 
 /**
  * The Habit widget's toggle (android-habit-widget D3): checks in or takes back today's check-in
- * through habitActions (op log), only for today's logical date so a stale queued toggle from an
- * earlier day never alters today. Idempotent when the habit is already in the requested state.
+ * through habitActions (op log), applying each check-in to its stored logical date. Idempotent when the habit is already in the requested state.
  */
-export async function applyWidgetHabit(id: string, date: string, op: HabitActionOp, now = Date.now()): Promise<void> {
+export async function applyWidgetHabit(id: string, date: string, op: HabitActionOp, now = Date.now(), amount?: number): Promise<void> {
   const today = logicalToday(undefined, now)
-  if (date !== today) return
+  if (date > today) return
   const series = await db.tasks.get(id)
-  if (!series || !series.habit || series.deleted_at || series.completed_at) return
-  const [{ habitGoal, threadDays }, { lineageOf }, { changeAmount, checkIn, uncheckToday }] = await Promise.all([
+  if (!series) throw new Error('The habit has not synced to this device yet')
+  if (!series.habit || series.deleted_at || series.completed_at) return
+  const [{ editableDay, habitDays, habitGoal }, { lineageOf }, { changeAmount, checkIn, uncheckToday, setPastDay }] = await Promise.all([
     import('./habits'),
     import('./lineage'),
     import('./habitActions'),
@@ -255,9 +261,28 @@ export async function applyWidgetHabit(id: string, date: string, op: HabitAction
   const rows = await lineageRows(id)
   const ids = lineageOf(series, rows).map((p) => p.task.id)
   const tallies = await db.habitTallies.where('series_id').anyOf(ids).toArray()
-  const day = threadDays(series, rows, today, { tallies }).at(-1)
-  const kept = !!day && (day.state === 'done' || day.state === 'tiny')
+  const [day] = habitDays(series, rows, date, date, today, { tallies })
+  if (!day || day.date !== date) return
+  const kept = day.state === 'done' || day.state === 'tiny'
   const goal = habitGoal(series)
+  if (date < today && date !== series.due?.date && !editableDay(day, today)) return
+  if (amount != null && goal > 0) {
+    if ((day.amount ?? 0) !== amount) await changeAmount(id, { exact: amount }, { now, today, date })
+    return
+  }
+  if (date < today) {
+    if (goal > 0) {
+      await changeAmount(id, op === 'uncheck' ? { exact: 0 } : { add: series.habit_step || 1 }, { now, today, date })
+    } else if (op === 'uncheck') {
+      if (kept) await setPastDay(id, date, 'clear', now, today)
+    } else {
+      const choice = op === 'tiny' ? 'tiny' : 'done'
+      if (day.state === choice) return
+      if (date === series.due?.date && !kept) await checkIn(id, op === 'tiny', { now, today })
+      else await setPastDay(id, date, choice, now, today)
+    }
+    return
+  }
   if (op === 'tiny') {
     if (goal > 0) return
     if (day?.state === 'done') await uncheckToday(id, now, today)
@@ -301,13 +326,29 @@ export async function applyFocusAction(action: FocusAction, now?: number): Promi
   else await resumeSession(now)
 }
 
-let pendingAdd: string | null = null
 let pendingAddPreset: QuickAddPreset | null = null
 let applied = 0
 let failed = 0
 let stopped = false
 let added: string[] = []
-resettable('shellActions', () => { pendingAdd = null; pendingAddPreset = null; added = []; stopped = false })
+let storedHabits: HabitUrlEntry[] = []
+resettable('shellActions', () => { pendingAddPreset = null; added = []; storedHabits = []; stopped = false })
+
+/** The dated check-ins stored by this page, including exact amount targets. */
+export function widgetHabitsStored(): readonly HabitUrlEntry[] {
+  return storedHabits
+}
+
+async function storeWidgetHabits(entries: HabitUrlEntry[]): Promise<boolean> {
+  let ok = true
+  for (const entry of entries) {
+    try {
+      await applyWidgetHabit(entry.id, entry.date, entry.op, Date.now(), entry.amount)
+      storedHabits.push(entry)
+    } catch { ok = false }
+  }
+  return ok
+}
 
 /** How many notification and widget actions this page has written; a background run waits for its own (shell-reminders-on D4). */
 export function reminderActionsApplied(): number {
@@ -338,18 +379,9 @@ export function notificationAddsSaved(): readonly string[] {
   return added
 }
 
-/** Text the quick-add widget asked to prefill; read once by the quick-add sheet. */
-export function takeQuickAddPrefill(): string | null {
-  const text = pendingAdd
-  pendingAdd = null
-  pendingAddPreset = null
-  return text
-}
-
 /** Structured preset the quick-add widget or shortcut asked to prefill; read once by QuickAddSheet. */
 export function takeQuickAddPreset(): QuickAddPreset | null {
   const preset = pendingAddPreset
-  pendingAdd = null
   pendingAddPreset = null
   return preset
 }
@@ -379,26 +411,21 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
       await counted(async () => {
         let ok = true
         for (const id of action.ids) await applyWidgetComplete(id, Date.now(), action.on?.[id]).catch(() => { ok = false })
-        for (const h of action.habits ?? []) await applyWidgetHabit(h.id, h.date, h.op, Date.now()).catch(() => { ok = false })
-        return ok
+        return await storeWidgetHabits(action.habits ?? []) && ok
       })
     }
   }
   else if (action.kind === 'habit') {
     // Only in a background run: any app can open the visible app at an address (android-habit-widget D3).
     if (has('background')) {
-      await counted(async () => {
-        let ok = true
-        for (const h of action.entries) await applyWidgetHabit(h.id, h.date, h.op, Date.now()).catch(() => { ok = false })
-        return ok
-      })
+      await counted(() => storeWidgetHabits(action.entries))
     }
   }
   else if (action.kind === 'focus') await applyFocusAction(action.action)
   else if (has('background')) {
     if (action.text.trim()) {
       await counted(async () => {
-        const id = await (await import('./shellQuickAdd')).applyNotificationAdd(action.text, action.id)
+        const id = await (await import('./shellQuickAdd')).applyNotificationAdd(action.text, action.id, new Date(), action)
         if (id) added = [...added, id]
         return true
       })
@@ -406,7 +433,6 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
   }
   else {
     if (action.workspace || action.project) await switchPresetWorkspace(action.workspace, action.project).catch(() => undefined)
-    pendingAdd = action.text
     pendingAddPreset = {
       text: action.text,
       ...(action.workspace ? { workspace: action.workspace } : {}),
@@ -416,7 +442,6 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
       ...(action.due ? { due: action.due } : {}),
     }
     if (!openQuickAdd()) {
-      pendingAdd = null
       pendingAddPreset = null
     }
   }

@@ -988,3 +988,147 @@ The Android app SHALL offer an optional ongoing, silent pinned notification disp
 #### Scenario: Pin a custom saved view directly from its in-app menu
 - **WHEN** the user opens a saved Custom View (or Today, Upcoming, Inbox, or a Project) in the Android app, opens its page menu, and taps "Pin as notification"
 - **THEN** the app immediately pins that exact view as the ongoing interactive notification and updates the menu label to "Unpin notification"
+
+### Requirement: Configurable Android reminder notification actions
+The Android shell SHALL let the user configure which 1 to 3 action buttons appear on reminder notifications (`Done`, `10 min`, `30 min`, `1 hour`, `3 hours`, `Tomorrow 9:00`, `Dismiss`).
+
+#### Scenario: Choosing custom notification actions
+- **WHEN** the user opens Notification actions from Settings → Notifications and selects up to 3 actions
+- **THEN** subsequent reminder notifications display those exact actions in the selected order
+
+#### Scenario: Tapping a custom snooze action
+- **WHEN** the user taps a configured snooze action such as `1 hour` or `Tomorrow 9:00` on a reminder notification
+- **THEN** the reminder is snoozed to that target time and synced through the web app's op log
+
+### Requirement: Floating Quick add overlay from Home Screen shortcut
+When the user invokes the **Add task** quick action from long-pressing the OpenTodo app icon on the Android Home Screen while a server is configured, the app SHALL display a floating translucent quick-add overlay directly over the Home Screen without opening or loading `MainActivity` behind it. The overlay SHALL focus its text input with the keyboard raised immediately, follow light and dark system themes, and dismiss cleanly back to the Home Screen on Back or tapping outside the sheet. Submitting a non-empty task on a non-encrypted account SHALL enqueue the existing background quick-add run (`HiddenRun.enqueueQuickAdd`) so the web app parses and stores the task as an offline-safe local-first operation that converges through the op log on sync, and SHALL dismiss the overlay immediately without opening the full app. On an encrypted account where a background run cannot hold the account key, submitting SHALL open `MainActivity` with the typed text prefilled so nothing typed is lost. When no server is configured yet, invoking **Add task** SHALL open `MainActivity` for setup.
+
+#### Scenario: Capture a task from the Home Screen without loading the app
+- **WHEN** a server is configured on a non-encrypted account and the user long-presses the OpenTodo icon, taps **Add task**, types "Buy milk tomorrow" and submits
+- **THEN** the quick-add overlay appears directly over the Home Screen without loading `MainActivity`, dismisses immediately on submit, and saves "Buy milk" due tomorrow in the background through the web app's op log
+
+#### Scenario: Dismiss overlay back to Home Screen
+- **WHEN** the user opens the quick-add overlay from the app-icon shortcut and taps outside the card or presses Back
+- **THEN** the overlay closes immediately back to the Home Screen without opening the full app or leaving an entry in Recents
+
+#### Scenario: Offline capture converges on sync
+- **WHEN** the device is offline and the user submits a task through the quick-add overlay
+- **THEN** the background run stores the task locally as an operation and syncs it to the server once connectivity returns
+
+#### Scenario: Encrypted account preserves typed text
+- **WHEN** the account uses end-to-end encryption and the user submits text in the quick-add overlay
+- **THEN** the app opens `MainActivity` at `/?add=<text>` with the typed text prefilled rather than dropping it
+
+### Requirement: Honor absolute snooze targets
+
+A custom snooze SHALL preserve its absolute target across an offline delay and schedule replacement, when the web bundle advertises absolute snooze support. Older bundles SHALL offer only the actions they support.
+
+#### Scenario: Deliver a delayed snooze
+
+- **WHEN** a snooze action arrives after its target
+- **THEN** the original instant is retained
+
+### Requirement: Cancel interrupted row swipes
+
+When the platform cancels a row swipe at any distance, the shell SHALL restore the row without dispatching its action.
+
+#### Scenario: Android cancels a swipe after the commit threshold
+
+- **WHEN** the pointer is cancelled
+- **THEN** the row returns to its original position and the task is unchanged
+
+### Requirement: Preserve preset destinations
+
+Editing unrelated fields SHALL preserve stored workspace, project and label identifiers even when the publication is locked or incomplete. The sheet SHALL allow choosing a different destination workspace.
+
+#### Scenario: Launch a project preset from the home screen
+
+- **WHEN** a cold launch opens `/?add=Milk&project=<id>` with a different default start view
+- **THEN** Quick add displays the draft and the selected project together and waits for submission
+
+#### Scenario: Rename a locked preset
+
+- **WHEN** only the preset name is edited while its workspace is unavailable
+- **THEN** saving preserves the destination and labels
+
+### Requirement: Isolate workspace widget rows
+
+The widget SHALL select and count rows within the chosen workspace before limiting the list. A missing workspace publication SHALL yield no actionable rows.
+
+#### Scenario: Select a workspace absent from the publication
+
+- **WHEN** the stored workspace has no published slice
+- **THEN** the widget shows no rows from another workspace
+
+### Requirement: Respect lock-screen and saved-view scope
+
+The public notification SHALL omit project and saved-view names. Saved-view rows SHALL match the engine’s filter semantics.
+
+#### Scenario: Public version
+
+- **WHEN** the system shows the public notification
+- **THEN** only generic information is shown
+
+### Requirement: Replay dated widget actions safely
+
+A widget action SHALL survive background interruption, preserve its original date and apply once on retry. Older-server streaks SHALL use the scheduled days of the habit.
+
+#### Scenario: Check in before midnight
+
+- **WHEN** the worker resumes after midnight
+- **THEN** the check-in is applied to its original day
+
+### Requirement: Respect current overlay session
+
+The overlay SHALL use the web engine’s authoritative session state and restore edited text when handing off to the main activity.
+
+#### Scenario: Hand off a draft
+
+- **WHEN** the overlay falls back after typing
+- **THEN** the main activity receives the current draft
+
+### Requirement: Habit widget
+The Android app SHALL offer a resizable **Habit** home-screen widget that tracks one chosen habit per widget instance. Adding the widget SHALL ask which habit it tracks (`HabitPickActivity`, also reconfigurable from the launcher), storing the choice on the device only (never synced as an operation, forgotten when the widget is removed or the user signs out). The widget SHALL read only the habits published by the web app through `publishWidget` and stored in private device storage, follow the system light and dark theme, and never make network requests of its own. The widget SHALL adapt its layout to its resized dimensions: a compact 1×1 tile where tapping toggles today's check-in; a wide/medium card with a dedicated check-in toggle button, habit title, streak or daily progress (tapping title/card opens `/habits/<id>` in the app), and a 7-day dot strip when wide enough; and a tall/large card (2×2 and larger) displaying a 4-week (28-day) history grid alongside the header and toggle button. When the publication lists `habit-check` in `actions`, tapping the toggle SHALL immediately reflect the checked or unchecked state locally in the widget, queue the action for a background run of the web app, and apply `checkIn` or `uncheckToday` through the op log; offline check-ins SHALL persist locally as operations and converge with other devices on the next sync, and unconfirmed optimistic toggles SHALL expire after 30 minutes. Changes made in the app or synced from other devices SHALL update the widget on the next publication, and the widget SHALL advance today's state at the app's logical day start. While an encrypted account is locked, the web app SHALL publish only each habit's id, checked state and streak without title, unit or day history, and the widget SHALL hide titles, history and toggle actions while asking the user to unlock the app when picking a habit.
+
+#### Scenario: Pick a habit and check in from the home screen
+- **WHEN** the user adds a Habit widget, selects "Meditate", and taps its check button
+- **THEN** the widget immediately shows "Meditate" checked for today with an incremented streak, and the web app writes the check-in operation in a background run so other devices see it after sync
+
+#### Scenario: Untick today's check-in from the widget
+- **WHEN** "Meditate" is already checked for today and the user taps its check button in the widget again
+- **THEN** the widget immediately shows it unchecked for today and the web app takes back today's check-in in a background run
+
+#### Scenario: Synced change from another device
+- **WHEN** the user checks in "Meditate" on another device and the phone syncs and republishes widget data
+- **THEN** the Habit widget updates to reflect the checked state, streak and history grid
+
+#### Scenario: Offline toggle converges on reconnect
+- **WHEN** the phone is offline and the user toggles a habit in the Habit widget
+- **THEN** the widget reflects the toggle immediately, the check-in operation is stored locally by the web app, and it converges through the op log once the device reconnects
+
+#### Scenario: Resize from 1×1 to 2×2
+- **WHEN** the user resizes a Habit widget from 1×1 to 2×2 on the home screen
+- **THEN** the widget redraws from the compact single-tap tile into the expanded layout showing the title, streak, check toggle button and 4-week history grid
+
+#### Scenario: Locked encrypted account
+- **WHEN** the encrypted account is locked
+- **THEN** the Habit widget shows no habit title, no history dots and no toggle action, and the habit picker asks the user to unlock OpenTodo
+
+### Requirement: Configurable Quick add widget and launcher shortcuts
+The Android app SHALL allow configuring each **Quick add** home-screen widget instance and creating launcher-bindable **Add task** shortcuts (`ACTION_CREATE_SHORTCUT`) with optional prefill presets: a target workspace, a project, one or more labels, a priority (P1 to P4), a due date (Today or Tomorrow), optional prefill text and an optional custom label. Preset configuration SHALL read only the workspaces, projects and labels published by the web app through `publishWidget` and stored in private device storage; per-widget presets SHALL stay on the device only (never synced as operations) and be forgotten when the widget is removed or the user signs out. While an encrypted account is locked, the web app SHALL omit workspace and label names from the publication, and the configuration screen SHALL ask the user to unlock the app while still allowing a plain Quick add widget or shortcut. Tapping a configured Quick add widget or invoking a configured launcher shortcut SHALL open the web app at `/?add=` with the configured preset parameters; the web app SHALL switch to the specified workspace when known, prefill `QuickAddSheet` with the specified project, labels, priority, due date and text without saving any task until the user submits, and allow removing preset fields or overriding them with typed tokens. Submitting a task created from a preset SHALL write ordinary local-first operations offline and converge through the op log on sync like any other task creation.
+
+#### Scenario: Configure a Quick add widget for a workspace and project
+- **WHEN** the user adds a Quick add widget and chooses workspace "Work", project "Backend", label "urgent", priority P1 and due "Today"
+- **THEN** the widget displays the chosen preset label on the home screen, and tapping it switches OpenTodo to the "Work" workspace and opens Quick add with "Backend", "urgent", P1 and today's date pre-selected
+
+#### Scenario: Bind a configured Add task shortcut to a launcher gesture
+- **WHEN** the user chooses OpenTodo's "Add task" shortcut in a launcher's gesture or shortcut picker, selects workspace "Personal" and label "errands", and confirms
+- **THEN** the launcher receives a shortcut intent that opens OpenTodo directly into Quick add with workspace "Personal" and label "errands" prefilled
+
+#### Scenario: Offline capture from a preset
+- **WHEN** the device is offline and the user opens a configured Quick add widget, types a title and submits
+- **THEN** the task is created locally in the prefilled workspace, project and labels as ordinary op-log operations and converges with other devices on the next sync
+
+#### Scenario: Locked encrypted account
+- **WHEN** an encrypted account is locked and the user opens the Quick add configuration screen
+- **THEN** no workspace, project or label names are exposed, and the user can still place a default Quick add widget or shortcut

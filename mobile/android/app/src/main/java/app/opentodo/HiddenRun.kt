@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
 import androidx.work.OutOfQuotaPolicy
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -55,44 +56,50 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
         // android-quick-add-notification D4: a reply's run knows its text and the id to create it with.
         val addText = inputData.getString(QUICK_ADD_TEXT)
         val addId = inputData.getString(QUICK_ADD_ID)
+        val wearHabit = inputData.getBoolean("wearHabit", false)
         val wearPatchId = inputData.getString(WEAR_PATCH_ID)
         val wearPatchJson = inputData.getString(WEAR_PATCH_JSON)
         val origin = Prefs(applicationContext).server ?: return Result.success().also { addFailed(addText, addId, emptySet()) }
+        if (inputData.getString("wearServer")?.let { it != origin } == true) return rejectedWearAction(0)
         if (!wearPatchId.isNullOrEmpty() && !wearPatchJson.isNullOrEmpty()) {
-            val patchOk = withContext(Dispatchers.IO) { patchTask(origin, wearPatchId, wearPatchJson) }
-            if (!patchOk && runAttemptCount + 1 < ACTION_ATTEMPTS) return Result.retry()
+            val code = withContext(Dispatchers.IO) { writeWearAction(origin, wearPatchId, wearPatchJson, wearHabit) }
+            if (code !in 200..299) {
+                if (code == 0 || code == 408 || code == 429 || code >= 500) return Result.retry()
+                return rejectedWearAction(code)
+            }
         }
         // android-widget-list D2: a widget run takes every tick queued so far; a later run of the
         // chain that finds the queue empty has nothing to do.
-        val path = if (inputData.getBoolean(WIDGET_RUN, false)) {
-            val prefs = Prefs(applicationContext)
-            val taskIds = prefs.takeWidgetQueue()
-            val habitEntries = prefs.takeHabitQueue()
-            if (taskIds.isEmpty() && habitEntries.isEmpty()) return Result.success()
+        val prefs = Prefs(applicationContext)
+        val widgetRun = inputData.getBoolean(WIDGET_RUN, false)
+        val fallbackHabits = ArrayList<String>()
+        val confirmedHabits = mutableSetOf<String>()
+        var hasTasks = false
+        var retryHabits = false
+        val path = if (widgetRun) {
             val model = HabitModel.parse(prefs.widget)
+            val (taskIds, habitEntries) = prefs.widgetBatch(model)
+            if (taskIds.isEmpty() && habitEntries.isEmpty()) return Result.success()
+            hasTasks = taskIds.isNotEmpty()
             val tz = TimeZone.getDefault().id
-            val fallbackHabits = ArrayList<String>()
-            val retryHabits = ArrayList<String>()
-            var appliedViaRest = false
             for (entry in habitEntries) {
                 val action = HabitCompat.parseWireEntry(entry)
-                if (action == null) continue
+                if (action == null) { prefs.acknowledgeHabit(entry); continue }
                 val body = HabitCompat.restLogBody(action, model?.habit(action.id), tz)
                 when (withContext(Dispatchers.IO) { postHabitLog(origin, action.id, body) }) {
-                    HabitRestResult.OK -> appliedViaRest = true
-                    HabitRestResult.RETRY -> retryHabits += entry
+                    HabitRestResult.OK -> prefs.acknowledgeHabit(entry)
+                    HabitRestResult.RETRY -> retryHabits = true
                     HabitRestResult.FALLBACK -> fallbackHabits += entry
                 }
             }
-            if (retryHabits.isNotEmpty()) {
-                for (id in taskIds) prefs.queueWidgetCompletion(id)
-                for (e in retryHabits) prefs.queueHabitAction(e, coalesce = false)
-                for (e in fallbackHabits) prefs.queueHabitAction(e, coalesce = false)
-                if (runAttemptCount + 1 < ACTION_ATTEMPTS) return Result.retry()
+            WidgetStore.widgetActionPath(taskIds, fallbackHabits) ?: run {
+                // Publication can take a full hidden run. Keep the serialized tap queue free
+                // for the next REST write while the normal coalesced refresh updates widgets.
+                HiddenRun.enqueueRefresh(applicationContext)
+                return if (retryHabits) Result.retry() else Result.success()
             }
-            WidgetStore.widgetActionPath(taskIds, fallbackHabits) ?: if (appliedViaRest) "/" else return Result.success()
         }
-        else if (addText != null && addId != null) QuickAddNotification.replyPath(addText, addId)
+        else if (addText != null && addId != null) QuickAddNotification.replyPath(addText, addId, inputData.getString("wearWorkspace"), inputData.getString("wearProject"))
         else inputData.getString("path")?.takeIf { it.startsWith("/") } ?: "/"
         var result: String? = null
         var heard = false
@@ -118,41 +125,88 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 }
             }
             val done = CompletableDeferred<Unit>()
-            val compatDone = CompletableDeferred<Unit>()
-            val hasHabitAction = path.contains("habit=")
+            val habitDone = CompletableDeferred<Unit>()
+            val hasHabitAction = fallbackHabits.isNotEmpty()
+            fun confirm(matches: (HabitCompat.HabitAction) -> Boolean) {
+                for (entry in fallbackHabits) {
+                    if (HabitCompat.parseWireEntry(entry)?.let(matches) == true) confirmedHabits += entry
+                }
+                if (confirmedHabits.size == fallbackHabits.size) habitDone.complete(Unit)
+            }
+            var lastPublication: HabitModel? = null
             val bridge = Bridge(
                 context = applicationContext,
                 origin = origin,
                 host = null,
-                backgroundDone = { r -> result = r; done.complete(Unit) },
-                compatHabitDone = { compatDone.complete(Unit) },
+                backgroundDone = { r ->
+                    result = r
+                    val receipts = habitReceipts(r)
+                    confirm { it in receipts || lastPublication?.let { model -> publishedHabitMatches(model, it) } == true }
+                    done.complete(Unit)
+                },
+                habitPublication = { model ->
+                    lastPublication = model
+                    if (done.isCompleted) confirm { publishedHabitMatches(model, it) }
+                },
+                compatHabitDone = { lastPublication?.let { model -> confirm { publishedHabitMatches(model, it) } } },
             )
             bridge.install(web)
             if (hasHabitAction && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                WebViewCompat.addDocumentStartJavaScript(web, HabitCompat.toggleScript(), setOf(origin))
+                WebViewCompat.addDocumentStartJavaScript(web, HabitCompat.toggleScript(HabitModel.parse(prefs.widget)?.logicalToday()?.toString() ?: java.time.LocalDate.now().toString()), setOf(origin))
             }
             web.loadUrl(origin + path)
             try {
-                heard = awaitBackgroundDone(done, LIMIT_MS)
-                if (hasHabitAction && !bridge.sawNativeHabits) {
-                    withTimeoutOrNull(18_000L) { compatDone.await() }
+                withTimeoutOrNull(LIMIT_MS) {
+                    if (hasHabitAction) habitDone.await()
+                    if (!hasHabitAction || hasTasks) done.await()
                 }
+                heard = done.isCompleted
             } finally {
                 web.stopLoading()
                 web.destroy()
             }
         }
+        if (widgetRun) {
+            if (loadFailed) return Result.retry()
+            confirmedHabits.forEach(prefs::acknowledgeHabit)
+            if (hasTasks && heard && !runFailed(result)) prefs.acknowledgeWidgetTasks()
+            if (hasTasks && (!heard || runFailed(result)) || confirmedHabits.size < fallbackHabits.size) return Result.retry()
+        }
+        if (inputData.getString("wearServer") != null && (path.contains("complete=") || addId != null) &&
+            (!heard || loadFailed || runFailed(result) || (addId != null && addId !in QuickAddNotification.added(result)))) return Result.retry()
+        if (retryHabits) return Result.retry()
         addFailed(addText, addId, QuickAddNotification.added(result))
         return if (retriesAction(path, heard, loadFailed, result, runAttemptCount)) Result.retry() else Result.success()
     }
 
+    /** Terminal for this action. Failing a WorkManager chain would also discard the later taps. */
+    private fun rejectedWearAction(status: Int): Result {
+        val context = applicationContext
+        android.util.Log.w("OpenTodoWear", "Watch action rejected (status=$status)")
+        if (Scheduler.notificationsAllowed(context)) {
+            Notifier.ensureChannel(context)
+            val notice = NotificationCompat.Builder(context, Notifier.CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getString(R.string.wear_action_failed))
+                .setContentIntent(Notifier.open(context, "/", id.hashCode()))
+                .setAutoCancel(true)
+                .build()
+            try { context.getSystemService(NotificationManager::class.java).notify(id.hashCode(), notice) }
+            catch (_: SecurityException) { /* Notification permission changed after the check. */ }
+        }
+        return Result.success(workDataOf("httpStatus" to status))
+    }
+
     /** Sends a same-origin REST `PATCH /api/v1/tasks/{id}` using the WebView's session cookie (wear-companion). */
-    private fun patchTask(origin: String, taskId: String, jsonBody: String): Boolean {
-        val url = "$origin/api/v1/tasks/${URLEncoder.encode(taskId, "UTF-8")}"
-        val cookies = try { CookieManager.getInstance().getCookie(origin) } catch (e: Exception) { null }
-        val conn = try { URL(url).openConnection() as HttpURLConnection } catch (e: Exception) { return false }
+    private fun writeWearAction(origin: String, taskId: String, jsonBody: String, habit: Boolean): Int {
+        val id = URLEncoder.encode(taskId, "UTF-8")
+        val url = if (habit) "$origin/api/v1/habits/$id/log" else "$origin/api/v1/tasks/$id"
+        val cookies = try { CookieManager.getInstance().getCookie(url) } catch (e: Exception) { null }
+        val conn = try { URL(url).openConnection() as HttpURLConnection } catch (e: Exception) { return 0 }
         return try {
-            conn.requestMethod = "PATCH"
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = if (habit) "POST" else "PATCH"
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
             conn.doOutput = true
@@ -161,11 +215,9 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
             conn.setRequestProperty("Sec-Fetch-Site", "same-origin")
             if (!cookies.isNullOrBlank()) conn.setRequestProperty("Cookie", cookies)
             conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            // Treat 2xx and 4xx (not found / validation) as terminal; retry only 5xx.
-            code in 200..499
+            conn.responseCode
         } catch (e: Exception) {
-            false
+            0
         } finally {
             conn.disconnect()
         }
@@ -180,16 +232,24 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
      */
     private fun postHabitLog(origin: String, habitId: String, jsonBody: String): HabitRestResult {
         val url = "$origin/api/v1/habits/${URLEncoder.encode(habitId, "UTF-8")}/log"
-        val cookies = try { CookieManager.getInstance().getCookie(url) ?: CookieManager.getInstance().getCookie(origin) } catch (e: Exception) { null }
+        val cookies = try {
+            CookieManager.getInstance().getCookie(url)
+        } catch (e: Exception) {
+            Log.w(HABIT_LOG_TAG, "Habit log cookie lookup failed: ${e.javaClass.simpleName}")
+            null
+        }
         if (cookies.isNullOrBlank()) {
-            android.util.Log.w("OpenTodoHabit", "postHabitLog: no cookies for origin")
+            Log.i(HABIT_LOG_TAG, "No session cookie for habit log, using WebView")
             return HabitRestResult.FALLBACK
         }
-        val conn = try { URL(url).openConnection() as HttpURLConnection } catch (e: Exception) {
-            android.util.Log.w("OpenTodoHabit", "postHabitLog: openConnection failed: ${e.javaClass.simpleName}")
+        val conn = try {
+            URL(url).openConnection() as HttpURLConnection
+        } catch (e: Exception) {
+            Log.w(HABIT_LOG_TAG, "Habit log connection failed: ${e.javaClass.simpleName}")
             return HabitRestResult.RETRY
         }
         return try {
+            conn.instanceFollowRedirects = false
             conn.requestMethod = "POST"
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
@@ -200,20 +260,15 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
             conn.setRequestProperty("Cookie", cookies)
             conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
-            val errCode = if (code !in 200..299) {
-                try {
-                    val txt = conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(300) ?: ""
-                    JSONObject(txt).optJSONObject("error")?.optString("code")?.ifEmpty { txt.take(80) } ?: txt.take(80)
-                } catch (e: Exception) { "" }
-            } else ""
-            android.util.Log.i("OpenTodoHabit", "postHabitLog: status=$code err=$errCode")
+            Log.i(HABIT_LOG_TAG, "Habit log HTTP $code")
             when (code) {
-                in 200..299 -> HabitRestResult.OK
+                in 200..299 -> if (conn.contentType?.substringBefore(';')?.trim()?.equals("application/json", ignoreCase = true) == true)
+                    HabitRestResult.OK else HabitRestResult.FALLBACK
                 in 500..599 -> HabitRestResult.RETRY
                 else -> HabitRestResult.FALLBACK
             }
         } catch (e: Exception) {
-            android.util.Log.w("OpenTodoHabit", "postHabitLog: exception=${e.javaClass.simpleName}: ${e.message}")
+            Log.w(HABIT_LOG_TAG, "Habit log request failed: ${e.javaClass.simpleName}")
             HabitRestResult.RETRY
         } finally {
             conn.disconnect()
@@ -246,6 +301,7 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
     companion object {
         const val LIMIT_MS = 90_000L
         /** Runs of one notification action at most, the first included (#2183). */
+        private const val HABIT_LOG_TAG = "OpenTodoHabit"
         const val ACTION_ATTEMPTS = 5
         const val WIDGET_RUN = "widget"
         const val QUICK_ADD_TEXT = "quickAddText"
@@ -254,6 +310,31 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val WEAR_PATCH_JSON = "wearPatchJson"
         private const val SYNC_CHANNEL = "sync"
         private const val SYNC_NOTIFICATION = 7301
+    }
+}
+
+/** Older bundles can confirm a date through a fresh widget publication. */
+internal fun publishedHabitMatches(model: HabitModel, action: HabitCompat.HabitAction): Boolean {
+    if (model.locked) return false
+    val habit = model.habit(action.id) ?: return false
+    if (action.amount != null) return model.today == action.date && habit.amount == action.amount
+    val day = habit.days.find { it.day == action.date } ?: return false
+    return when (action.op) {
+        HabitPending.OP_CHECK -> day.state == "done"
+        HabitPending.OP_TINY -> day.state == "tiny"
+        else -> day.state in setOf("missed", "pending", "rest", "blank")
+    }
+}
+
+/** A web bundle with dated actions acknowledges each operation it stored. */
+internal fun habitReceipts(json: String?): Set<HabitCompat.HabitAction> {
+    val entries = try { JSONObject(json ?: return emptySet()).optJSONArray("habits") } catch (_: Exception) { null } ?: return emptySet()
+    return buildSet {
+        for (i in 0 until entries.length()) {
+            val item = entries.optJSONObject(i) ?: continue
+            add(HabitCompat.HabitAction(item.optString("id"), item.optString("date"), item.optString("op"),
+                item.optDouble("amount").takeIf { it.isFinite() && it >= 0 }))
+        }
     }
 }
 
@@ -285,6 +366,43 @@ object HiddenRun {
 
     private val connected = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
+    /** Returns after the phone has durably accepted the watch request. Its UUID also deduplicates lost replies. */
+    fun receiveWearAction(context: Context, id: java.util.UUID, action: WearProtocol.Action): Boolean {
+        val prefs = Prefs(context)
+        val server = prefs.server ?: return false
+        val wm = WorkManager.getInstance(context)
+        if (wm.getWorkInfoById(id).get() != null) return true
+        val input = when (action) {
+            is WearProtocol.Action.Add -> workDataOf(
+                HiddenRunWorker.QUICK_ADD_TEXT to action.text, HiddenRunWorker.QUICK_ADD_ID to action.id,
+                "wearWorkspace" to action.workspaceId, "wearProject" to action.projectId,
+            )
+            is WearProtocol.Action.Edit -> workDataOf(HiddenRunWorker.WEAR_PATCH_ID to action.taskId, HiddenRunWorker.WEAR_PATCH_JSON to WearProtocol.editPatchJson(action))
+            is WearProtocol.Action.Uncomplete -> workDataOf(HiddenRunWorker.WEAR_PATCH_ID to action.taskId, HiddenRunWorker.WEAR_PATCH_JSON to WearProtocol.uncompletePatchJson())
+            is WearProtocol.Action.Complete -> {
+                val entry = action.date?.let { "${action.taskId}@$it" } ?: action.taskId
+                workDataOf("path" to "/?complete=" + URLEncoder.encode(entry, "UTF-8"))
+            }
+            is WearProtocol.Action.Habit -> {
+                val model = runCatching { JSONObject(prefs.widget ?: "{}") }.getOrNull()
+                val habits = model?.optJSONArray("habits")
+                val row = (0 until (habits?.length() ?: 0)).mapNotNull { habits?.optJSONObject(it) }.find { it.optString("id") == action.habitId }
+                val checked = action.checked ?: (row?.optBoolean("checked") != true)
+                val body = JSONObject().put("date", action.date ?: WidgetModel.parse(prefs.widget)?.logicalToday()?.toString() ?: java.time.LocalDate.now().toString())
+                    .put("timezone", java.util.TimeZone.getDefault().id)
+                val goal = row?.optDouble("goal")?.takeIf { it.isFinite() && it > 0 }
+                if (action.amount != null || goal != null) body.put("set_amount", action.amount ?: if (checked) goal else 0.0)
+                else body.put("state", if (checked) "done" else "clear")
+                workDataOf("wearHabit" to true, HiddenRunWorker.WEAR_PATCH_ID to action.habitId, HiddenRunWorker.WEAR_PATCH_JSON to body.toString())
+            }
+            WearProtocol.Action.Refresh -> workDataOf("path" to "/")
+        }
+        val req = OneTimeWorkRequestBuilder<HiddenRunWorker>().setId(id)
+            .setConstraints(connected).setInputData(androidx.work.Data.Builder().putAll(input).putString("wearServer", server).build()).build()
+        wm.enqueueUniqueWork(WIDGET, ExistingWorkPolicy.APPEND_OR_REPLACE, req).result.get()
+        return true
+    }
+
     fun schedulePeriodic(context: Context) {
         if (Prefs(context).server == null) return
         val req = PeriodicWorkRequestBuilder<HiddenRunWorker>(1, TimeUnit.HOURS)
@@ -296,8 +414,9 @@ object HiddenRun {
     /** A notification action: applied locally at once and synced when there is a network; run again when it was not stored (#2183). */
     fun enqueueOnce(context: Context, path: String) {
         // Five runs over about a quarter of an hour (#2183).
-        val req = OneTimeWorkRequestBuilder<HiddenRunWorker>().setInputData(workDataOf("path" to path))
+        val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
             .setConstraints(connected)
+            .setInputData(workDataOf("path" to path))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
         WorkManager.getInstance(context).enqueue(req)
@@ -310,8 +429,8 @@ object HiddenRun {
      */
     fun enqueueQuickAdd(context: Context, text: String, id: String) {
         val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
-            .setInputData(workDataOf(HiddenRunWorker.QUICK_ADD_TEXT to text, HiddenRunWorker.QUICK_ADD_ID to id))
             .setConstraints(connected)
+            .setInputData(workDataOf(HiddenRunWorker.QUICK_ADD_TEXT to text, HiddenRunWorker.QUICK_ADD_ID to id))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
         WorkManager.getInstance(context).enqueue(req)
@@ -321,15 +440,13 @@ object HiddenRun {
      * A tap on the Today widget's completion circle (android-widget-list D2): a run that completes
      * every tick queued when it starts (WidgetStore.takeCompletePath), so quick ticks share one
      * web view; appended to one chain, so a tick made while a run is going gets the next run, and
-     * each id is sent once. Expedited when the system allows, else as soon as it can. Declaring
-     * [NetworkType.CONNECTED] is required on Android 15+ so JobScheduler grants background network
-     * access (otherwise the eBPF APP_BACKGROUND firewall blocks DNS with UnknownHostException).
+     * network actions wait for a connection before running, expedited when the system allows.
      */
     fun enqueueWidgetRun(context: Context) {
         if (Prefs(context).server == null) return
         val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
-            .setInputData(workDataOf(HiddenRunWorker.WIDGET_RUN to true))
             .setConstraints(connected)
+            .setInputData(workDataOf(HiddenRunWorker.WIDGET_RUN to true))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(WIDGET, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
@@ -343,8 +460,8 @@ object HiddenRun {
     fun enqueueWearPatch(context: Context, taskId: String, patchJson: String) {
         if (Prefs(context).server == null) return
         val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
-            .setInputData(workDataOf(HiddenRunWorker.WEAR_PATCH_ID to taskId, HiddenRunWorker.WEAR_PATCH_JSON to patchJson))
             .setConstraints(connected)
+            .setInputData(workDataOf(HiddenRunWorker.WEAR_PATCH_ID to taskId, HiddenRunWorker.WEAR_PATCH_JSON to patchJson))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
@@ -358,8 +475,8 @@ object HiddenRun {
     fun enqueueRefresh(context: Context) {
         if (Prefs(context).server == null) return
         val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
-            .setInputData(workDataOf("path" to "/"))
             .setConstraints(connected)
+            .setInputData(workDataOf("path" to "/"))
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(PUSHED, ExistingWorkPolicy.KEEP, req)
     }

@@ -188,4 +188,9 @@
     <string name="pinned_view_unpin_action">Desafixar notificação</string>
     <string name="pinned_view_pinned_toast">Fixada como notificação: %1$s</string>
     <string name="pinned_view_unpinned_toast">Notificação desafixada</string>
+    <string name="sync_copy">Copiar</string>
+    <string name="sync_copied">Copiado</string>
+    <string name="sync_retry">Tentar novamente</string>
+    <string name="sync_close">Fechar</string>
+    <string name="wear_action_failed">O OpenTodo não conseguiu salvar uma alteração do relógio.</string>
 </resources>

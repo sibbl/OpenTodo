@@ -573,6 +573,9 @@ export interface ShellWidgetWorkspaceInbox {
   workspaceId: string
   count: number
   tasks: ShellWidgetInboxRow[]
+  todayCount?: number
+  todayTasks?: ShellWidgetTodayRow[]
+  upcoming?: ShellWidgetUpcoming
 }
 
 /** The app icon badge (ios-app-icon-badge D1): the count of each of the next 7 days for this device's Count setting; no counts clears the badge. */
@@ -593,6 +596,8 @@ export interface ShellWidgetData {
   actions?: ShellWidgetAction[]
   /** The logical today, `YYYY-MM-DD`. */
   today?: string
+  /** The background engine accepts an absolute reminder snooze instant. */
+  snoozeUntil?: boolean
   /** The minutes after midnight the day starts. */
   dayStart?: number
   completed?: ShellWidgetCompleted
@@ -607,6 +612,8 @@ export interface ShellWidgetData {
   /** The account shows deadlines as dates (deadline-dates D1); absent when off. */
   deadlineDates?: true
   badge?: ShellWidgetBadge
+  /** The web app accepts explicit workspace and project identifiers on background quick add. */
+  wearQuickAddDestination?: boolean
 }
 
 /** The payload definition of each bridge method that takes JSON. */

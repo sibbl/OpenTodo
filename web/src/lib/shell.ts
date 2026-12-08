@@ -206,7 +206,16 @@ export async function testNotification(): Promise<boolean | null> {
 export function publishWidget(data: ShellWidgetData): boolean {
   const s = shell()
   if (!s || !has('widgets') || !s.publishWidget) return false
-  s.publishWidget(JSON.stringify(data))
+  // Android accepts 512 KiB of widget JSON. Keep each slice's true count when many
+  // workspaces together exceed that limit, so every widget still receives fresh data.
+  let json = JSON.stringify(data)
+  if (s.platform === 'android' && data.workspaceInboxes?.length) {
+    for (let limit = 25; json.length > 512 * 1024 && limit >= 0; limit = limit ? Math.floor(limit / 2) : -1) {
+      json = JSON.stringify(data, (key, value: unknown) =>
+        (key === 'tasks' || key === 'todayTasks') && Array.isArray(value) ? value.slice(0, limit) : value)
+    }
+  }
+  s.publishWidget(json)
   return true
 }
 
@@ -294,6 +303,7 @@ export function allowUrgentAlarms(): boolean {
 /** What a background run saved, handed over with `backgroundDone` (android-quick-add-notification D4). */
 export interface ShellRunResult {
   added: string[]
+  habits?: readonly import('./shellActions').HabitUrlEntry[]
   /** The run's notification action was not stored (it failed or did not finish): the shell runs it again (#2183). */
   failed?: true
 }
@@ -302,7 +312,7 @@ export interface ShellRunResult {
 export function backgroundDone(result?: ShellRunResult): boolean {
   const s = shell()
   if (!s || !has('background') || !s.backgroundDone) return false
-  if (result?.added.length || result?.failed) s.backgroundDone(JSON.stringify(result))
+  if (result?.added.length || result?.habits?.length || result?.failed) s.backgroundDone(JSON.stringify(result))
   else s.backgroundDone()
   return true
 }

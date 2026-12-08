@@ -184,4 +184,13 @@
     <string name="pinned_view_unpin_action">Bildirimi kaldır</string>
     <string name="pinned_view_pinned_toast">Bildirim olarak sabitlendi: %1$s</string>
     <string name="pinned_view_unpinned_toast">Bildirim kaldırıldı</string>
+    <string name="widget_habit_tiny">Küçük alışkanlık</string>
+    <string name="widget_habit_tiny_check">Küçük sürümü kaydet: %1$s</string>
+    <string name="widget_habit_show_tiny">Küçük alışkanlık düğmesi</string>
+    <string name="widget_habit_show_tiny_desc">Küçük sürümü kaydetmek için sağ alt köşede ikinci bir düğme göster</string>
+    <string name="sync_copy">Kopyala</string>
+    <string name="sync_copied">Kopyalandı</string>
+    <string name="sync_retry">Yeniden dene</string>
+    <string name="sync_close">Kapat</string>
+    <string name="wear_action_failed">OpenTodo, saatinizden gelen bir değişikliği kaydedemedi.</string>
 </resources>

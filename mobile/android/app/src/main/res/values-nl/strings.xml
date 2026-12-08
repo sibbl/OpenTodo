@@ -184,4 +184,13 @@
     <string name="pinned_view_unpin_action">Melding losmaken</string>
     <string name="pinned_view_pinned_toast">Vastgezet als melding: %1$s</string>
     <string name="pinned_view_unpinned_toast">Melding losgemaakt</string>
+    <string name="widget_habit_tiny">Kleine gewoonte</string>
+    <string name="widget_habit_tiny_check">Kleine versie registreren: %1$s</string>
+    <string name="widget_habit_show_tiny">Knop voor kleine gewoonte</string>
+    <string name="widget_habit_show_tiny_desc">Toon rechtsonder een tweede knop om de kleine versie te registreren</string>
+    <string name="sync_copy">Kopiëren</string>
+    <string name="sync_copied">Gekopieerd</string>
+    <string name="sync_retry">Opnieuw proberen</string>
+    <string name="sync_close">Sluiten</string>
+    <string name="wear_action_failed">OpenTodo kon een wijziging vanaf je horloge niet opslaan.</string>
 </resources>

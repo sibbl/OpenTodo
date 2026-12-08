@@ -192,4 +192,5 @@
     <string name="sync_copied">Kopiert</string>
     <string name="sync_retry">Erneut versuchen</string>
     <string name="sync_close">Schließen</string>
+    <string name="wear_action_failed">OpenTodo konnte eine Änderung von deiner Uhr nicht speichern.</string>
 </resources>

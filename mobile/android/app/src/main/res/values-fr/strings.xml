@@ -188,4 +188,9 @@
     <string name="pinned_view_unpin_action">Désépingler la notification</string>
     <string name="pinned_view_pinned_toast">Épinglée en notification : %1$s</string>
     <string name="pinned_view_unpinned_toast">Notification désépinglée</string>
+    <string name="sync_copy">Copier</string>
+    <string name="sync_copied">Copié</string>
+    <string name="sync_retry">Réessayer</string>
+    <string name="sync_close">Fermer</string>
+    <string name="wear_action_failed">OpenTodo n’a pas pu enregistrer une modification de votre montre.</string>
 </resources>

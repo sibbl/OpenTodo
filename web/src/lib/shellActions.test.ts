@@ -7,10 +7,10 @@ import { db } from './db'
 import { occurrenceId } from './ids'
 import { completeTask, createTask, mutate, resetDeviceId } from './ops'
 import { addReminder } from './reminders'
-import { afterFirstSync, applyReminderAction, handleShellUrl, reminderActionsApplied, reminderActionsFailed, shellUrlAction, takeQuickAddPrefill, takeQuickAddPreset } from './shellActions'
+import { afterFirstSync, applyReminderAction, handleShellUrl, reminderActionsApplied, reminderActionsFailed, shellUrlAction, takeQuickAddPreset } from './shellActions'
 import { createHabit } from './habitActions'
 import { currentWorkspaceId, storeWorkspaces } from './workspaces'
-import { logicalToday } from './dates'
+import { addDaysISO, logicalToday } from './dates'
 import type { Op } from './types'
 
 beforeEach(async () => {
@@ -20,6 +20,12 @@ beforeEach(async () => {
 })
 
 describe('shell address actions', () => {
+  it('retains the original snooze instant after delayed background delivery', async () => {
+    const until = Date.UTC(2026, 9, 20, 10)
+    await applyReminderAction('late-snooze', 'snooze', until + 60_000, undefined, until)
+    expect((await db.reminders.get('late-snooze'))?.fire_at).toBe(until)
+  })
+
   it('reads the actions and ignores anything else', () => {
     expect(shellUrlAction('?reminder=r1&action=snooze')).toEqual({ kind: 'reminder', id: 'r1', action: 'snooze' })
     expect(shellUrlAction('?reminder=r1&action=delete')).toBeNull()
@@ -302,8 +308,8 @@ describe('shell address actions', () => {
     const action = await handleShellUrl(() => { opened++; return true })
     expect(action).toEqual({ kind: 'add', text: 'Call the plumber tomorrow 9am' })
     expect(opened).toBe(1)
-    expect(takeQuickAddPrefill()).toBe('Call the plumber tomorrow 9am')
-    expect(takeQuickAddPrefill()).toBeNull()
+    expect(takeQuickAddPreset()?.text ?? null).toBe('Call the plumber tomorrow 9am')
+    expect(takeQuickAddPreset()?.text ?? null).toBeNull()
     expect(location.search).toBe('')
     expect(await db.tasks.count()).toBe(0)
   })
@@ -344,10 +350,18 @@ describe('shell address actions', () => {
     await handleShellUrl(() => false)
     expect((await db.tasks.where('series_id').equals(id).toArray()).some((r) => r.occurrence_date === today && !r.deleted_at && r.completed_at != null)).toBe(false)
 
-    // Stale date from yesterday is ignored.
+    // A delayed action cannot backdate a newly-created habit.
     history.replaceState(null, '', `/?habit=${id}@2020-01-01:check`)
     await handleShellUrl(() => false)
-    expect((await db.tasks.where('series_id').equals(id).toArray()).some((r) => !r.deleted_at && r.completed_at != null)).toBe(false)
+    expect(await db.tasks.get(occurrenceId(id, '2020-01-01'))).toBeUndefined()
+    const yesterday = addDaysISO(today, -1)
+    await mutate('task', id, { due: { date: yesterday } })
+    // Log the original date and advance the occurrence that was due when the widget was tapped.
+    history.replaceState(null, '', `/?habit=${id}@${yesterday}:check`)
+    await handleShellUrl(() => false)
+    expect((await db.tasks.get(occurrenceId(id, yesterday)))?.completed_at).toBeTruthy()
+    expect((await db.tasks.get(id))?.due?.date).toBe(today)
+    expect((await db.tasks.where('series_id').equals(id).toArray()).some((r) => r.occurrence_date === today && !r.deleted_at && r.completed_at != null)).toBe(false)
     delete (window as { opentodoShell?: unknown }).opentodoShell
   })
 })
