@@ -484,6 +484,8 @@ object PinnedNotification {
                 if (enginePublishes || !window.opentodoNative || !window.indexedDB) { finish(); return; }
                 var req;
                 try { req = indexedDB.open('opentodo'); } catch (e) { finish(); return; }
+                // Only the web app may create its schema on a fresh install.
+                req.onupgradeneeded = function () { req.transaction.abort(); };
                 req.onerror = finish;
                 req.onsuccess = function () {
                   var db = req.result;
