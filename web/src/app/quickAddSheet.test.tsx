@@ -6,6 +6,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../lib/db'
+import * as assistantSuggest from '../lib/assistantSuggest'
 import { addDaysISO, quickChoices, todayISO, weekStartOf } from '../lib/dates'
 import { resetDeviceId } from '../lib/ops'
 import type { User } from '../lib/types'
@@ -84,6 +85,34 @@ describe('the add button', () => {
     await key(field()!, 'Escape')
     await waitFor(() => !sheet())
     await r.unmount()
+  })
+
+  it('acknowledges the local save once and keeps a failed draft available for retry', async () => {
+    navigate({ view: 'inbox' })
+    const r = await render(<Shell user={user} onLogout={() => {}} />)
+    const saved = vi.fn()
+    window.addEventListener('opentodo:quick-add-saved', saved)
+    const create = vi.spyOn(assistantSuggest, 'createTaskThenSuggest')
+    try {
+      await waitFor(() => !!document.querySelector('[data-add-button]'))
+      await click(document.querySelector('[data-add-button]')!)
+      await waitFor(() => !!field())
+      await type(field()!, 'Keep this draft')
+      create.mockRejectedValueOnce(new Error('Local write failed'))
+      await click(document.querySelector('[data-sheet-send]')!)
+      await waitFor(() => !!sheet()?.querySelector('[role="alert"]'))
+      expect(field()?.value).toBe('Keep this draft')
+      expect(saved).not.toHaveBeenCalled()
+      expect(await db.tasks.count()).toBe(0)
+
+      await click(document.querySelector('[data-sheet-send]')!)
+      await waitFor(() => saved.mock.calls.length === 1)
+      expect((await db.tasks.toArray()).map((task) => task.title)).toEqual(['Keep this draft'])
+    } finally {
+      create.mockRestore()
+      window.removeEventListener('opentodo:quick-add-saved', saved)
+      await r.unmount()
+    }
   })
 
   it('in a project the new task lands in that project; Escape closes the sheet', async () => {

@@ -65,14 +65,15 @@ object QuickAddOverlay {
           var style = document.createElement('style');
           style.textContent =
             'html, body { background: transparent !important; background-color: transparent !important; }' +
-            '#root { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }';
-          (document.head || document.documentElement).appendChild(style);
+            '#root { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }' +
+            '[data-overlay]:has([data-quick-add-sheet]) { animation: none !important; }';
 
           function post(msg) {
             try { window.opentodoOverlay && window.opentodoOverlay.postMessage(String(msg)); } catch (e) {}
           }
 
-          var routed = new URLSearchParams(location.search).has('add');
+          var launch = new URLSearchParams(location.search);
+          var routed = launch.has('add');
           var active = routed;
           var seen = false;
           var closed = false;
@@ -138,6 +139,21 @@ object QuickAddOverlay {
             }, 5000);
           }
 
+          function saved() {
+            if (!active || !seen || closed) return;
+            closed = true;
+            active = false;
+            post('close:added');
+          }
+          window.addEventListener('opentodo:quick-add-saved', saved);
+
+          function legacyProjectOpened() {
+            // Older shells consume ?project= as a deep link before they see ?add=.
+            var project = launch.get('project');
+            return project && location.pathname === '/project/' + encodeURIComponent(project)
+              && !new URLSearchParams(location.search).has('add');
+          }
+
           function check() {
             var sheet = document.querySelector('[data-quick-add-sheet]');
             var addBtn = document.querySelector('[data-add-button]');
@@ -150,17 +166,16 @@ object QuickAddOverlay {
             if (sheet) {
               var status = sheet.querySelector('[data-sheet-added] span');
               if (seen && status && status !== addedStatus) {
-                closed = true;
-                active = false;
-                post('close:added');
+                // A server from before the local-save event still announces a successful add.
+                saved();
                 return;
               }
               if (!seen) {
                 addedStatus = status;
                 seen = true;
                 if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
-                post('ready');
                 focusField(true);
+                post('ready');
                 setTimeout(function () { focusField(false); }, 60);
                 setTimeout(function () { focusField(false); }, 180);
               }
@@ -172,8 +187,12 @@ object QuickAddOverlay {
               post(document.querySelector('input[type="password"]') ? 'fallback' : 'close');
               return;
             }
-            if (!routed && addBtn && !clickedAdd) {
+            if (addBtn && !clickedAdd && (!routed || legacyProjectOpened())) {
               clickedAdd = true;
+              if (routed) {
+                pendingPrefill = launch.get('add') || '';
+                pendingCursor = pendingPrefill.length;
+              }
               try { addBtn.click(); } catch (e) {}
               return;
             }
@@ -212,6 +231,8 @@ object QuickAddOverlay {
           };
 
           function start() {
+            // Document-start injection may run before even <html> exists.
+            (document.head || document.documentElement).appendChild(style);
             if (active) armFallback();
             check();
             var mo = new MutationObserver(check);
@@ -250,6 +271,7 @@ object QuickAddOverlayPool {
     private var web: WebView? = null
     private var origin: String? = null
     private var shell: ShellStore? = null
+    private var routedDocument = false
     private var warmed = false
     private var listener: Listener? = null
     private var pendingPrefill: String? = null
@@ -274,7 +296,8 @@ object QuickAddOverlayPool {
         cancelPendingPause()
         val existing = web
         val routed = QuickAddOverlay.needsRoute(path)
-        val wv = if (existing != null && origin == server && !routed) {
+        // A previous project capture may have navigated. A plain capture must start at its usual view.
+        val wv = if (existing != null && origin == server && !routed && !routedDocument) {
             existing
         } else {
             clearInternal()
@@ -366,6 +389,7 @@ object QuickAddOverlayPool {
     private fun create(app: Context, server: String, initialPath: String): WebView? {
         appContext = app
         origin = server
+        routedDocument = initialPath != "/"
         warmed = false
         shell = ShellStore.open(File(app.filesDir, "shell-cache"), server)
         val ctx = MutableContextWrapper(app)
@@ -574,18 +598,18 @@ class QuickAddOverlayActivity : ComponentActivity(), QuickAddOverlayPool.Listene
     }
 
     override fun onReady() {
-        if (finishing || isDestroyed) return
-        ready = true
         val w = web ?: return
-        w.alpha = 1f
-        w.requestFocus()
-        showKeyboard(w)
-        main.postDelayed({
-            if (!finishing && !isDestroyed) {
+        if (finishing || isDestroyed) return
+        // The DOM can be ready before Chromium's compositor has the sheet and its backdrop.
+        w.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (finishing || isDestroyed || web !== w) return
+                ready = true
+                w.alpha = 1f
                 w.requestFocus()
                 showKeyboard(w)
             }
-        }, 90L)
+        })
     }
 
     override fun onClose(added: Boolean) = closeOverlay(added)
@@ -620,10 +644,11 @@ class QuickAddOverlayActivity : ComponentActivity(), QuickAddOverlayPool.Listene
     private fun closeOverlay(added: Boolean) {
         if (finishing) return
         finishing = true
-        web?.let { WindowInsetsControllerCompat(window, it).hide(WindowInsetsCompat.Type.ime()) }
-        if (added) HiddenRun.enqueueOnce(applicationContext, "/")
+        // Finishing this window dismisses its IME as well. Sync can be scheduled after dismissal.
+        web?.alpha = 0f
         finish()
         disableTransition()
+        if (added) HiddenRun.enqueueOnce(applicationContext, "/")
     }
 
     private fun fallbackToMain() {

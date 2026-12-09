@@ -139,7 +139,7 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.OpenTodo.Picker"
-            android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
+            android:windowSoftInputMode="adjustResize"
             tools:ignore="ExportedActivity" />
 
         <!-- android-pinned-view-notification: native sheet to configure the pinned interactive view

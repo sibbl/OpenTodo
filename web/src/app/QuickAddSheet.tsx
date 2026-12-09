@@ -19,7 +19,7 @@ import type { Route } from './router'
 import { t } from '../lib/i18n'
 import { switchTo } from '../lib/workspaces'
 import { takeQuickAddPreset, type QuickAddPreset } from '../lib/shellActions'
-import { useEffect, useMemo, useState } from 'react'
+import { createRef, useEffect, useMemo, useState } from 'react'
 import { addManyToList, addToList } from './reuseAdd'
 import { isReusable } from '../lib/reusable'
 
@@ -100,10 +100,13 @@ export function QuickAddSheet({ open, onClose, anchor, route, userId }: {
   const reuseProjectId = listId && isReusable(projects.find((p) => p.id === listId)) ? listId : null
   // A count of adds, so the status line announces "Added" again for each one.
   const [added, setAdded] = useState(0)
+  // Each opening owns its acknowledgement, including time spent parsing a draft before onAdd runs.
+  const sheet = useMemo(() => open ? createRef<HTMLDivElement>() : null, [open])
   const onAdd = async (input: QuickAddInput) => {
     // Top or bottom of the list it lands in (add-position D3).
     await addToList({ ...withDefaults(input), placement: await preferredPlacement() }, createTaskThenSuggest)
-    setAdded((n) => n + 1)
+    sheet?.current?.dispatchEvent(new Event('opentodo:quick-add-saved', { bubbles: true }))
+    if (sheet?.current) setAdded((n) => n + 1)
   }
   // A pasted list (paste-to-tasks D3): one batch with the view's defaults per line, one Undo.
   const onAddMany = async (inputs: QuickAddInput[]) => {
@@ -112,12 +115,13 @@ export function QuickAddSheet({ open, onClose, anchor, route, userId }: {
       const added = await addTasksUndoable(fresh, { placement })
       showBulkToast(added.label, added.undoId)
     })
+    sheet?.current?.dispatchEvent(new Event('opentodo:quick-add-saved', { bubbles: true }))
   }
   const presetDueText = activePreset?.due === 'today' ? t('Today') : activePreset?.due === 'tomorrow' ? t('Tomorrow') : activePreset?.due
   const showPresetBar = !!(presetWorkspace || presetProject || presetLabels.length || activePreset?.priority || presetDueText)
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} label={t('Add a task')} side="top" align="end" width="sm:w-96" className="pt-3 pb-0">
-      <div data-quick-add-sheet>
+      <div ref={sheet} data-quick-add-sheet>
         <span className="sr-only" role="status" aria-live="polite" data-sheet-added>{added > 0 && <span key={added}>{t('Added')}</span>}</span>
         {showPresetBar && (
           <div data-quick-add-presets className="flex flex-wrap items-center gap-1.5 px-4 pb-2 text-meta">

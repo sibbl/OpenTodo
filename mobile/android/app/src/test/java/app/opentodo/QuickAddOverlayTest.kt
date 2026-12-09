@@ -40,7 +40,7 @@ class QuickAddOverlayTest {
         assertTrue(js.contains("[data-add-button]"))
         assertFalse(js.contains("window.fetch ="))
         assertFalse(js.contains("indexedDB.open"))
-        assertTrue(js.contains("!routed && addBtn"))
+        assertTrue(js.contains("!routed || legacyProjectOpened()"))
         assertTrue(js.contains("post('draft:' + field.value)"))
         assertTrue(js.contains("__opentodoQuickAddActivate"))
         assertTrue(js.contains("opentodoOverlay"))
