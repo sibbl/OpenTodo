@@ -362,7 +362,9 @@ internal fun runFailed(json: String?): Boolean = try {
 object HiddenRun {
     private const val PERIODIC = "refresh"
     private const val PUSHED = "pushed"
-    private const val WIDGET = "widget"
+    // Keep already-enqueued watch actions in their original order across upgrades.
+    private const val WATCH = "widget"
+    private const val WIDGET = "widget-local"
 
     private val connected = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -397,9 +399,10 @@ object HiddenRun {
             }
             WearProtocol.Action.Refresh -> workDataOf("path" to "/")
         }
-        val req = OneTimeWorkRequestBuilder<HiddenRunWorker>().setId(id)
-            .setConstraints(connected).setInputData(androidx.work.Data.Builder().putAll(input).putString("wearServer", server).build()).build()
-        wm.enqueueUniqueWork(WIDGET, ExistingWorkPolicy.APPEND_OR_REPLACE, req).result.get()
+        val request = OneTimeWorkRequestBuilder<HiddenRunWorker>().setId(id)
+            .setInputData(androidx.work.Data.Builder().putAll(input).putString("wearServer", server).build())
+        if (action !is WearProtocol.Action.Add && action !is WearProtocol.Action.Complete) request.setConstraints(connected)
+        wm.enqueueUniqueWork(WATCH, ExistingWorkPolicy.APPEND_OR_REPLACE, request.build()).result.get()
         return true
     }
 
@@ -463,7 +466,7 @@ object HiddenRun {
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WIDGET, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        WorkManager.getInstance(context).enqueueUniqueWork(WATCH, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
     }
 
     /**
