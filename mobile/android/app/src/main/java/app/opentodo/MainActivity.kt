@@ -288,15 +288,16 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
         bridge?.channel?.takeIf { it.connected }?.event("visible")
         // android-urgent-alarms D4: back from one urgent-alarm settings page, the next one (if any).
         if (urgentAsking) { urgentAsking = false; allowUrgentAlarms() }
-        if (started) {
+        val server = origin
+        if (started && server != null) {
             val pinnedStatus = org.json.JSONObject.quote(PinnedNotification.statusSummary(this))
             val pinnedKey = org.json.JSONObject.quote(PinnedNotification.activeKey(this))
-            web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($pinnedStatus, $pinnedKey)", null)
+            web.evaluateForServer(server, "window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($pinnedStatus, $pinnedKey)")
             val notifStatus = org.json.JSONObject.quote(NotificationActions.statusSummary(this))
-            web.evaluateJavascript("window.__opentodoNotifActionsUpdate && window.__opentodoNotifActionsUpdate($notifStatus)", null)
+            web.evaluateForServer(server, "window.__opentodoNotifActionsUpdate && window.__opentodoNotifActionsUpdate($notifStatus)")
             val swipePayload = org.json.JSONObject.quote(SwipeActions.runtimePayloadJson(this))
             val swipeStatus = org.json.JSONObject.quote(SwipeActions.statusSummary(this))
-            web.evaluateJavascript("window.__opentodoSwipeUpdate && window.__opentodoSwipeUpdate($swipePayload, $swipeStatus)", null)
+            web.evaluateForServer(server, "window.__opentodoSwipeUpdate && window.__opentodoSwipeUpdate($swipePayload, $swipeStatus)")
             frame?.update()
         }
     }
@@ -1131,10 +1132,11 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
         )
         val cur = PinnedNotification.config(this)
         val notifyJs = {
-            if (started) {
+            val server = origin
+            if (started && server != null) {
                 val status = org.json.JSONObject.quote(PinnedNotification.statusSummary(this))
                 val key = org.json.JSONObject.quote(PinnedNotification.activeKey(this))
-                web.evaluateJavascript("window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($status, $key)", null)
+                web.evaluateForServer(server, "window.__opentodoPinnedUpdate && window.__opentodoPinnedUpdate($status, $key)")
             }
         }
         if (cur.enabled && cur.targetKey() == next.targetKey()) {
