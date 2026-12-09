@@ -1615,27 +1615,6 @@ export const DEFS: Record<string, Node> = {
     "additionalProperties": false,
     "x-since": 1
   },
-  "ShellWidgetLabel": {
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "maxLength": 200
-      },
-      "name": {
-        "type": "string"
-      },
-      "workspaceId": {
-        "type": "string",
-        "maxLength": 200
-      }
-    },
-    "required": [
-      "id"
-    ],
-    "additionalProperties": false,
-    "x-since": 1
-  },
   "ShellWidgetHabitDayState": {
     "type": "string",
     "enum": [
@@ -1871,13 +1850,6 @@ export const DEFS: Record<string, Node> = {
           "$ref": "#/$defs/ShellWidgetWorkspace"
         },
         "maxItems": 50
-      },
-      "labels": {
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/ShellWidgetLabel"
-        },
-        "maxItems": 200
       },
       "habits": {
         "type": "array",

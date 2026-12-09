@@ -523,18 +523,11 @@ export interface ShellWidgetProject {
   tasks: ShellWidgetProjectRow[]
 }
 
-/** One workspace for Quick add presets and workspace-scoped widgets. Locked: id only, no name. */
+/** One workspace for workspace-scoped widgets (android-view-widget D1). Locked: id only, no name. */
 export interface ShellWidgetWorkspace {
   id: string
   name?: string
   default?: boolean
-}
-
-/** One label for Quick add presets (android-quick-add-presets D1). Locked: id only, no name. */
-export interface ShellWidgetLabel {
-  id: string
-  name?: string
-  workspaceId?: string
 }
 
 /** One day's state in the Habit widget's history grid (android-habit-widget D1). */
@@ -606,7 +599,6 @@ export interface ShellWidgetData {
   inbox?: ShellWidgetInbox
   projects?: ShellWidgetProject[]
   workspaces?: ShellWidgetWorkspace[]
-  labels?: ShellWidgetLabel[]
   habits?: ShellWidgetHabit[]
   workspaceInboxes?: ShellWidgetWorkspaceInbox[]
   /** The account shows deadlines as dates (deadline-dates D1); absent when off. */
@@ -737,7 +729,6 @@ export const SINCE = {
   ShellWidgetInbox: 0,
   ShellWidgetProject: 0,
   ShellWidgetWorkspace: 1,
-  ShellWidgetLabel: 1,
   ShellWidgetHabitDayState: 1,
   ShellWidgetHabitDay: 1,
   ShellWidgetHabitState: 1,

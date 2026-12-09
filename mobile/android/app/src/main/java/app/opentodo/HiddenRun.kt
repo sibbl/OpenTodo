@@ -415,7 +415,6 @@ object HiddenRun {
     fun enqueueOnce(context: Context, path: String) {
         // Five runs over about a quarter of an hour (#2183).
         val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
-            .setConstraints(connected)
             .setInputData(workDataOf("path" to path))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
@@ -429,7 +428,6 @@ object HiddenRun {
      */
     fun enqueueQuickAdd(context: Context, text: String, id: String) {
         val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
-            .setConstraints(connected)
             .setInputData(workDataOf(HiddenRunWorker.QUICK_ADD_TEXT to text, HiddenRunWorker.QUICK_ADD_ID to id))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()

@@ -323,7 +323,7 @@ data class ShellWidgetProject(
     }
 }
 
-/** One workspace for Quick add presets and workspace-scoped widgets. Locked: id only, no name. */
+/** One workspace for workspace-scoped widgets (android-view-widget D1). Locked: id only, no name. */
 data class ShellWidgetWorkspace(
     val id: String,
     val name: String? = null,
@@ -344,30 +344,6 @@ data class ShellWidgetWorkspace(
         )
 
         fun parse(json: String): ShellWidgetWorkspace = fromJson(ContractJson.obj(ContractJson.parse(json), "ShellWidgetWorkspace"))
-    }
-}
-
-/** One label for Quick add presets (android-quick-add-presets D1). Locked: id only, no name. */
-data class ShellWidgetLabel(
-    val id: String,
-    val name: String? = null,
-    val workspaceId: String? = null,
-) {
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("id", id)
-        name?.let { put("name", it) }
-        workspaceId?.let { put("workspaceId", it) }
-    }
-
-    companion object {
-        /** Reads [o], ignoring fields this build does not know; throws [ContractException] on a wrong one. */
-        fun fromJson(o: JSONObject): ShellWidgetLabel = ShellWidgetLabel(
-            id = ContractJson.str(ContractJson.need(o, "id", "ShellWidgetLabel.id"), "ShellWidgetLabel.id", 0, 200),
-            name = o.opt("name")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.str(it, "ShellWidgetLabel.name", 0, Int.MAX_VALUE) },
-            workspaceId = o.opt("workspaceId")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.str(it, "ShellWidgetLabel.workspaceId", 0, 200) },
-        )
-
-        fun parse(json: String): ShellWidgetLabel = fromJson(ContractJson.obj(ContractJson.parse(json), "ShellWidgetLabel"))
     }
 }
 
@@ -574,7 +550,6 @@ data class ShellWidgetData(
     val inbox: ShellWidgetInbox? = null,
     val projects: List<ShellWidgetProject>? = null,
     val workspaces: List<ShellWidgetWorkspace>? = null,
-    val labels: List<ShellWidgetLabel>? = null,
     val habits: List<ShellWidgetHabit>? = null,
     val workspaceInboxes: List<ShellWidgetWorkspaceInbox>? = null,
     val deadlineDates: Boolean? = null,
@@ -597,7 +572,6 @@ data class ShellWidgetData(
         inbox?.let { put("inbox", it.toJson()) }
         projects?.let { put("projects", org.json.JSONArray().also { a -> it.forEach { a.put(it.toJson()) } }) }
         workspaces?.let { put("workspaces", org.json.JSONArray().also { a -> it.forEach { a.put(it.toJson()) } }) }
-        labels?.let { put("labels", org.json.JSONArray().also { a -> it.forEach { a.put(it.toJson()) } }) }
         habits?.let { put("habits", org.json.JSONArray().also { a -> it.forEach { a.put(it.toJson()) } }) }
         workspaceInboxes?.let { put("workspaceInboxes", org.json.JSONArray().also { a -> it.forEach { a.put(it.toJson()) } }) }
         deadlineDates?.let { put("deadlineDates", it) }
@@ -623,7 +597,6 @@ data class ShellWidgetData(
             inbox = o.opt("inbox")?.takeIf { it != JSONObject.NULL }?.let { ShellWidgetInbox.fromJson(ContractJson.obj(it, "ShellWidgetData.inbox")) },
             projects = o.opt("projects")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.list(it, "ShellWidgetData.projects", 50) { v, a -> ShellWidgetProject.fromJson(ContractJson.obj(v, a)) } },
             workspaces = o.opt("workspaces")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.list(it, "ShellWidgetData.workspaces", 50) { v, a -> ShellWidgetWorkspace.fromJson(ContractJson.obj(v, a)) } },
-            labels = o.opt("labels")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.list(it, "ShellWidgetData.labels", 200) { v, a -> ShellWidgetLabel.fromJson(ContractJson.obj(v, a)) } },
             habits = o.opt("habits")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.list(it, "ShellWidgetData.habits", 50) { v, a -> ShellWidgetHabit.fromJson(ContractJson.obj(v, a)) } },
             workspaceInboxes = o.opt("workspaceInboxes")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.list(it, "ShellWidgetData.workspaceInboxes", 50) { v, a -> ShellWidgetWorkspaceInbox.fromJson(ContractJson.obj(v, a)) } },
             deadlineDates = o.opt("deadlineDates")?.let { if (ContractJson.same(it, true)) true else null },

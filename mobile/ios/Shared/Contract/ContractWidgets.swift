@@ -271,7 +271,7 @@ public struct ShellWidgetProject: Codable, Equatable, Sendable, ContractValidati
     }
 }
 
-/// One workspace for Quick add presets and workspace-scoped widgets. Locked: id only, no name.
+/// One workspace for workspace-scoped widgets (android-view-widget D1). Locked: id only, no name.
 public struct ShellWidgetWorkspace: Codable, Equatable, Sendable, ContractValidating {
     public var id: String
     public var name: String?
@@ -286,27 +286,6 @@ public struct ShellWidgetWorkspace: Codable, Equatable, Sendable, ContractValida
     /// The limits Codable does not check: lengths, patterns, item counts and constants.
     public func validate() throws {
         guard id.utf16.count <= 200 else { throw ContractError.invalid("ShellWidgetWorkspace.id") }
-    }
-}
-
-/// One label for Quick add presets (android-quick-add-presets D1). Locked: id only, no name.
-public struct ShellWidgetLabel: Codable, Equatable, Sendable, ContractValidating {
-    public var id: String
-    public var name: String?
-    public var workspaceId: String?
-
-    public init(id: String, name: String? = nil, workspaceId: String? = nil) {
-        self.id = id
-        self.name = name
-        self.workspaceId = workspaceId
-    }
-
-    /// The limits Codable does not check: lengths, patterns, item counts and constants.
-    public func validate() throws {
-        guard id.utf16.count <= 200 else { throw ContractError.invalid("ShellWidgetLabel.id") }
-        if let v = workspaceId {
-            guard v.utf16.count <= 200 else { throw ContractError.invalid("ShellWidgetLabel.workspaceId") }
-        }
     }
 }
 
@@ -517,7 +496,6 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
     public var inbox: ShellWidgetInbox?
     public var projects: [ShellWidgetProject]?
     public var workspaces: [ShellWidgetWorkspace]?
-    public var labels: [ShellWidgetLabel]?
     public var habits: [ShellWidgetHabit]?
     public var workspaceInboxes: [ShellWidgetWorkspaceInbox]?
     /// The account shows deadlines as dates (deadline-dates D1); absent when off.
@@ -526,7 +504,7 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
     /// The web app accepts explicit workspace and project identifiers on background quick add.
     public var wearQuickAddDestination: Bool?
 
-    public init(updatedAt: Int, locked: Bool, count: Int, overdue: Int, tasks: [ShellWidgetTodayRow], actions: [ShellWidgetAction]? = nil, today: String? = nil, snoozeUntil: Bool? = nil, dayStart: Int? = nil, completed: ShellWidgetCompleted? = nil, upcoming: ShellWidgetUpcoming? = nil, calendar: ShellWidgetCalendar? = nil, inbox: ShellWidgetInbox? = nil, projects: [ShellWidgetProject]? = nil, workspaces: [ShellWidgetWorkspace]? = nil, labels: [ShellWidgetLabel]? = nil, habits: [ShellWidgetHabit]? = nil, workspaceInboxes: [ShellWidgetWorkspaceInbox]? = nil, deadlineDates: Bool? = nil, badge: ShellWidgetBadge? = nil, wearQuickAddDestination: Bool? = nil) {
+    public init(updatedAt: Int, locked: Bool, count: Int, overdue: Int, tasks: [ShellWidgetTodayRow], actions: [ShellWidgetAction]? = nil, today: String? = nil, snoozeUntil: Bool? = nil, dayStart: Int? = nil, completed: ShellWidgetCompleted? = nil, upcoming: ShellWidgetUpcoming? = nil, calendar: ShellWidgetCalendar? = nil, inbox: ShellWidgetInbox? = nil, projects: [ShellWidgetProject]? = nil, workspaces: [ShellWidgetWorkspace]? = nil, habits: [ShellWidgetHabit]? = nil, workspaceInboxes: [ShellWidgetWorkspaceInbox]? = nil, deadlineDates: Bool? = nil, badge: ShellWidgetBadge? = nil, wearQuickAddDestination: Bool? = nil) {
         self.updatedAt = updatedAt
         self.locked = locked
         self.count = count
@@ -542,7 +520,6 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         self.inbox = inbox
         self.projects = projects
         self.workspaces = workspaces
-        self.labels = labels
         self.habits = habits
         self.workspaceInboxes = workspaceInboxes
         self.deadlineDates = deadlineDates
@@ -566,7 +543,6 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         case inbox
         case projects
         case workspaces
-        case labels
         case habits
         case workspaceInboxes
         case deadlineDates
@@ -591,7 +567,6 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         inbox = try values.decodeIfPresent(ShellWidgetInbox.self, forKey: .inbox)
         projects = try values.decodeIfPresent([ShellWidgetProject].self, forKey: .projects)
         workspaces = try values.decodeIfPresent([ShellWidgetWorkspace].self, forKey: .workspaces)
-        labels = try values.decodeIfPresent([ShellWidgetLabel].self, forKey: .labels)
         habits = try values.decodeIfPresent([ShellWidgetHabit].self, forKey: .habits)
         workspaceInboxes = try values.decodeIfPresent([ShellWidgetWorkspaceInbox].self, forKey: .workspaceInboxes)
         deadlineDates = (try? values.decodeIfPresent(Bool.self, forKey: .deadlineDates)) == true ? true : nil
@@ -631,12 +606,6 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         }
         if let v = workspaces {
             guard v.count <= 50 else { throw ContractError.invalid("ShellWidgetData.workspaces") }
-            for item in v {
-                try item.validate()
-            }
-        }
-        if let v = labels {
-            guard v.count <= 200 else { throw ContractError.invalid("ShellWidgetData.labels") }
             for item in v {
                 try item.validate()
             }

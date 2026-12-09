@@ -25,7 +25,6 @@ import { seriesRule } from './recurring'
 import { deadlineFireAt, relativeFireAt } from './reminderTime'
 import type { Reminder, Task } from './types'
 import { onSyncStatus, syncSnapshot } from './sync'
-import { Partition, defaultWorkspaceId, switchTo } from './workspaces'
 
 export type ReminderAction = 'snooze' | 'dismiss' | 'done'
 export type FocusAction = 'pause' | 'resume'
@@ -38,20 +37,11 @@ export interface HabitUrlEntry {
   amount?: number
 }
 
-export interface QuickAddPreset {
-  text: string
-  workspace?: string
-  project?: string
-  labels?: string[]
-  priority?: 1 | 2 | 3 | 4
-  due?: string
-}
-
 export type ShellUrlAction =
   | { kind: 'reminder'; id: string; action: ReminderAction; at?: number; until?: number }
   | { kind: 'complete'; ids: string[]; on?: Record<string, string>; habits?: HabitUrlEntry[] }
   | { kind: 'habit'; entries: HabitUrlEntry[] }
-  | { kind: 'add'; text: string; id?: string; workspace?: string; project?: string; labels?: string[]; priority?: 1 | 2 | 3 | 4; due?: string }
+  | { kind: 'add'; text: string; id?: string; workspace?: string; project?: string }
   | { kind: 'focus'; action: FocusAction }
   | null
 
@@ -117,23 +107,9 @@ export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
   // A quick-add notification's reply also names the task's id (android-quick-add-notification D4).
   const addId = p.get('id')
   if (add != null) {
-    const workspace = p.get('workspace')?.trim().slice(0, 200) || undefined
-    const project = p.get('project')?.trim().slice(0, 200) || undefined
-    const labels = [...new Set(p.getAll('label').map((l) => l.trim().slice(0, 200)).filter(Boolean))].slice(0, 20)
-    const rawPriority = Number(p.get('priority'))
-    const priority = rawPriority === 1 || rawPriority === 2 || rawPriority === 3 || rawPriority === 4 ? rawPriority : undefined
-    const rawDue = p.get('due')?.trim()
-    const due = rawDue === 'today' || rawDue === 'tomorrow' || (rawDue && ISO_DATE.test(rawDue)) ? rawDue : undefined
-    return {
-      kind: 'add',
-      text: add.slice(0, 500),
-      ...(addId ? { id: addId } : {}),
-      ...(workspace ? { workspace } : {}),
-      ...(project ? { project } : {}),
-      ...(labels.length ? { labels } : {}),
-      ...(priority ? { priority } : {}),
-      ...(due ? { due } : {}),
-    }
+    const workspace = p.get('workspace')?.trim().slice(0, 200)
+    const project = p.get('project')?.trim().slice(0, 200)
+    return { kind: 'add', text: add.slice(0, 500), ...(addId ? { id: addId } : {}), ...(workspace ? { workspace } : {}), ...(project ? { project } : {}) }
   }
   return null
 }
@@ -142,7 +118,6 @@ export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
 const OCCURRENCE = /^(.+)@(\d{4}-\d{2}-\d{2})$/
 /** A Habit widget toggle: `<habitId>@<YYYY-MM-DD>:check|tiny|uncheck`. */
 const HABIT_ENTRY = /^(.+)@(\d{4}-\d{2}-\d{2}):(check|tiny|uncheck)(?:~([\d.eE+-]+))?$/
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * Writes a notification button's operation: Snooze 10 min or Dismiss, as `push-sw.js`
@@ -301,22 +276,6 @@ export async function applyWidgetHabit(id: string, date: string, op: HabitAction
   }
 }
 
-/** Switches to the preset's workspace when it exists (or derives it from a chosen project). */
-async function switchPresetWorkspace(workspace?: string, project?: string): Promise<void> {
-  const workspaces = await db.workspaces.toArray()
-  if (!workspaces.length) return
-  if (workspace && workspaces.some((w) => w.id === workspace)) {
-    await switchTo(workspace)
-    return
-  }
-  if (project && workspaces.length > 1) {
-    const projects = await db.projects.toArray()
-    if (!projects.some((p) => p.id === project && !p.deleted_at)) return
-    const part = new Partition(defaultWorkspaceId(workspaces), workspaces.map((w) => w.id), projects)
-    await switchTo(part.project(project))
-  }
-}
-
 /**
  * Pause or Resume from the shell, through the same transitions as Space; a session
  * already in that state (a stale notification) is left alone and nothing is written.
@@ -326,13 +285,13 @@ export async function applyFocusAction(action: FocusAction, now?: number): Promi
   else await resumeSession(now)
 }
 
-let pendingAddPreset: QuickAddPreset | null = null
+let pendingAdd: string | null = null
 let applied = 0
 let failed = 0
 let stopped = false
 let added: string[] = []
 let storedHabits: HabitUrlEntry[] = []
-resettable('shellActions', () => { pendingAddPreset = null; added = []; storedHabits = []; stopped = false })
+resettable('shellActions', () => { pendingAdd = null; added = []; storedHabits = []; stopped = false })
 
 /** The dated check-ins stored by this page, including exact amount targets. */
 export function widgetHabitsStored(): readonly HabitUrlEntry[] {
@@ -379,11 +338,11 @@ export function notificationAddsSaved(): readonly string[] {
   return added
 }
 
-/** Structured preset the quick-add widget or shortcut asked to prefill; read once by QuickAddSheet. */
-export function takeQuickAddPreset(): QuickAddPreset | null {
-  const preset = pendingAddPreset
-  pendingAddPreset = null
-  return preset
+/** Text the quick-add widget asked to prefill; read once by the quick-add sheet. */
+export function takeQuickAddPrefill(): string | null {
+  const text = pendingAdd
+  pendingAdd = null
+  return text
 }
 
 /** Handles the shell's address action, if any, and removes it from the address. Returns what it did. */
@@ -392,8 +351,8 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
   if (!action) return null
   const p = new URLSearchParams(loc.search)
   for (const k of ['reminder', 'action', 'add', 'complete', 'habit']) p.delete(k)
-  if (action.kind === 'reminder') p.delete('at')
-  if (action.kind === 'add') for (const k of ['id', 'workspace', 'project', 'label', 'priority', 'due']) p.delete(k)
+  if (action.kind === 'reminder') { p.delete('at'); p.delete('until') }
+  if (action.kind === 'add') for (const key of ['id', 'workspace', 'project']) p.delete(key)
   const query = p.toString()
   hist.replaceState(hist.state, '', `${loc.pathname}${query ? `?${query}` : ''}${loc.hash}`)
   if (action.kind === 'reminder') {
@@ -432,18 +391,8 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
     }
   }
   else {
-    if (action.workspace || action.project) await switchPresetWorkspace(action.workspace, action.project).catch(() => undefined)
-    pendingAddPreset = {
-      text: action.text,
-      ...(action.workspace ? { workspace: action.workspace } : {}),
-      ...(action.project ? { project: action.project } : {}),
-      ...(action.labels?.length ? { labels: action.labels } : {}),
-      ...(action.priority ? { priority: action.priority } : {}),
-      ...(action.due ? { due: action.due } : {}),
-    }
-    if (!openQuickAdd()) {
-      pendingAddPreset = null
-    }
+    pendingAdd = action.text
+    if (!openQuickAdd()) pendingAdd = null
   }
   return action
 }
