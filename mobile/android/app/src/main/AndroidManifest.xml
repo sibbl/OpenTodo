@@ -139,7 +139,7 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.OpenTodo.Picker"
-            android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
+            android:windowSoftInputMode="adjustResize"
             tools:ignore="ExportedActivity" />
 
         <receiver android:name=".AlarmReceiver" android:exported="false" />
