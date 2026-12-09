@@ -15,6 +15,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowCompat
+import app.opentodo.contract.ContractException
+import app.opentodo.contract.ShellQuickAddPresetDraft
+import app.opentodo.contract.ShellQuickAddPresetRequest
 import app.opentodo.contract.ShellQuickAddLine
 import app.opentodo.kit.ProvideKit
 import app.opentodo.surfaces.add.QuickAddSheet
@@ -36,7 +39,7 @@ class QuickAddOverlayActivity : ComponentActivity(), QuickAddSurface.Capture {
         path = requested
         val link = Uri.parse(path)
         val server = Prefs(this).server
-        if (server == null || link.queryParameterNames != setOf("add")) { fullApp(path); return }
+        if (server == null || !PRESET_PARAMETERS.containsAll(link.queryParameterNames)) { fullApp(path); return }
         val bridge = MainActivity.captureBridge(server) ?: startEngine(server) ?: return
         val channel = requireNotNull(bridge.channel)
         removeListeners += channel.on("locked") { fallback() }
@@ -55,7 +58,19 @@ class QuickAddOverlayActivity : ComponentActivity(), QuickAddSurface.Capture {
         setContentView(ComposeView(this).apply {
             setContent { if (sheet.preview != null) ProvideKit(bridge.theme) { QuickAddSheet(sheet) } }
         })
-        sheet.open("/", link.getQueryParameter("add").orEmpty())
+        if (link.queryParameterNames == setOf("add")) {
+            sheet.open("/", link.getQueryParameter("add").orEmpty())
+        } else {
+            // The engine resolves saved IDs and switches workspace before the first parse.
+            channel.intent("quick-add-preset", ShellQuickAddPresetRequest(path).toJson()) { answer ->
+                if (isFinishing || isDestroyed) return@intent
+                val data = (answer as? SurfaceChannel.Answer.Data)?.data
+                val draft = data?.let {
+                    try { ShellQuickAddPresetDraft.fromJson(it) } catch (_: ContractException) { null }
+                }
+                if (draft == null) fullApp(path) else sheet.open("/", draft.text)
+            }
+        }
         // A signed-out or older server may never open the channel. This deadline is for startup only.
         main.postDelayed({ if (sheet.preview == null) fallback() }, STARTUP_MS)
     }
@@ -138,6 +153,7 @@ class QuickAddOverlayActivity : ComponentActivity(), QuickAddSurface.Capture {
     companion object {
         internal const val EXTRA_NO_OVERLAY = "app.opentodo.NO_OVERLAY"
         internal const val EDITOR_LINE = "app.opentodo.QUICK_ADD_EDITOR_LINE"
+        private val PRESET_PARAMETERS = setOf("add", "workspace", "project", "label", "priority", "due")
         private const val STARTUP_MS = 6_000L
 
         fun accepts(path: String): Boolean {
