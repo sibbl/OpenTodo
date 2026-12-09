@@ -1000,34 +1000,6 @@ The Android shell SHALL let the user configure which 1 to 3 action buttons appea
 - **WHEN** the user taps a configured snooze action such as `1 hour` or `Tomorrow 9:00` on a reminder notification
 - **THEN** the reminder is snoozed to that target time and synced through the web app's op log
 
-### Requirement: Floating Quick add overlay from Home Screen shortcut
-
-When the user invokes **Add task** on Android with a server configured, the app SHALL display the web quick-add sheet over the Home Screen, with its input focused and the keyboard raised. The launcher SHALL remain visible until the sheet and its backdrop can appear together. The overlay SHALL follow the system theme and dismiss to the previous screen on Back or an outside tap. When the current session can capture a task, submitting SHALL use the web app’s local-first write path and dismiss the overlay as soon as the local save succeeds. If the running session requires authentication or unlocking, the app SHALL hand off the draft and its shortcut parameters to the main activity. With no server configured the app SHALL open setup.
-
-#### Scenario: Capture a task from the Home Screen without loading the app
-- **WHEN** a signed-in user opens **Add task** from the app icon, types "Buy milk tomorrow" and submits
-- **THEN** the panel saves "Buy milk" due tomorrow and dismisses to the launcher on acknowledgement of the local save
-
-#### Scenario: Dismiss overlay back to Home Screen
-- **WHEN** the user taps outside the sheet or presses Back with no picker open
-- **THEN** the overlay closes to the Home Screen without leaving an entry in Recents
-
-#### Scenario: Offline capture converges on sync
-- **WHEN** the user submits a task through the overlay while offline
-- **THEN** the panel closes on successful local capture and the operation syncs once connectivity returns
-
-#### Scenario: Encrypted account preserves typed text
-- **WHEN** the overlay encounters a locked session
-- **THEN** the main app receives the current draft and shortcut destination for the user to continue after unlocking
-
-#### Scenario: Open a project shortcut
-- **WHEN** the user opens a shortcut with a saved project and draft, including on a server that processes the project link before the capture request
-- **THEN** the sheet opens with the draft and submitting it creates the task in the saved project
-
-#### Scenario: Local save fails
-- **WHEN** the web engine cannot save the submitted task locally
-- **THEN** the sheet remains open and the draft is available for retry
-
 ### Requirement: Honor absolute snooze targets
 
 A custom snooze SHALL preserve its absolute target across an offline delay and schedule replacement, when the web bundle advertises absolute snooze support. Older bundles SHALL offer only the actions they support.
@@ -1086,15 +1058,6 @@ A widget action SHALL survive background interruption, preserve its original dat
 
 - **WHEN** the worker resumes after midnight
 - **THEN** the check-in is applied to its original day
-
-### Requirement: Respect current overlay session
-
-The overlay SHALL use the web engine’s authoritative session state and restore edited text when handing off to the main activity.
-
-#### Scenario: Hand off a draft
-
-- **WHEN** the overlay falls back after typing
-- **THEN** the main activity receives the current draft
 
 ### Requirement: Habit widget
 The Android app SHALL offer a resizable **Habit** home-screen widget that tracks one chosen habit per widget instance. Adding the widget SHALL ask which habit it tracks (`HabitPickActivity`, also reconfigurable from the launcher), storing the choice on the device only (never synced as an operation, forgotten when the widget is removed or the user signs out). The widget SHALL read only the habits published by the web app through `publishWidget` and stored in private device storage, follow the system light and dark theme, and never make network requests of its own. The widget SHALL adapt its layout to its resized dimensions: a compact 1×1 tile where tapping toggles today's check-in; a wide/medium card with a dedicated check-in toggle button, habit title, streak or daily progress (tapping title/card opens `/habits/<id>` in the app), and a 7-day dot strip when wide enough; and a tall/large card (2×2 and larger) displaying a 4-week (28-day) history grid alongside the header and toggle button. When the publication lists `habit-check` in `actions`, tapping the toggle SHALL immediately reflect the checked or unchecked state locally in the widget, queue the action for a background run of the web app, and apply `checkIn` or `uncheckToday` through the op log; offline check-ins SHALL persist locally as operations and converge with other devices on the next sync, and unconfirmed optimistic toggles SHALL expire after 30 minutes. Changes made in the app or synced from other devices SHALL update the widget on the next publication, and the widget SHALL advance today's state at the app's logical day start. While an encrypted account is locked, the web app SHALL publish only each habit's id, checked state and streak without title, unit or day history, and the widget SHALL hide titles, history and toggle actions while asking the user to unlock the app when picking a habit.

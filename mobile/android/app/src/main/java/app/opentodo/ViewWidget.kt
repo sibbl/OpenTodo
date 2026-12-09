@@ -149,11 +149,7 @@ class ViewWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.updated, updatedText)
                 v.setTextViewText(R.id.message, message)
                 v.setOnClickPendingIntent(R.id.header, ViewConfigActivity.pending(context, id))
-                val quickAddPath = QuickAddPreset(
-                    workspaceId = cfg.workspaceId,
-                    projectId = if (cfg.view == ViewWidgetConfig.Kind.PROJECT) cfg.projectId else null,
-                ).path()
-                v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, quickAddPath, 2200 + id))
+                v.setOnClickPendingIntent(R.id.add, WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, 2200 + id))
                 val openPath = when (cfg.view) {
                     ViewWidgetConfig.Kind.TODAY -> "/today"
                     ViewWidgetConfig.Kind.UPCOMING -> "/upcoming"

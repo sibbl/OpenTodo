@@ -1,1 +1,0 @@
-- **Android Quick Add shows the panel and backdrop together and closes when the task is saved locally.** Project shortcuts also open the panel when an older server routes to the project first.

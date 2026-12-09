@@ -128,20 +128,6 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
-        <!-- android-quick-add-overlay D1: floating 1:1 in-app quick-add sheet over the Home Screen without loading MainActivity.
-             Exported so launcher-bound Quick Add preset shortcuts open the overlay directly; strictly validates opentodo-open:/?add... -->
-        <activity
-            android:name=".QuickAddOverlayActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:launchMode="singleInstance"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.OpenTodo.Picker"
-            android:windowSoftInputMode="adjustResize"
-            tools:ignore="ExportedActivity" />
-
         <!-- android-pinned-view-notification: native sheet to configure the pinned interactive view
              notification. Reached from the notification's settings button, the Quick Settings tile,
              system App Info -> Additional settings, or a launcher shortcut. -->

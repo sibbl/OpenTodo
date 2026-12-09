@@ -76,17 +76,18 @@ export function usePastedFiles(field: RefObject<HTMLTextAreaElement | null>, ena
   function take() {
     const b = batch.current
     clear()
-    return async (save: (files: File[]) => Promise<void>, putBack: () => void) => {
+    return async <T extends object>(input: T, run: (input: T & { files?: File[] }) => unknown, putBack: () => void) => {
       await b.checks
       const list = b.files
       try {
-        await save(list)
+        await run(list.length ? { ...input, files: list } : input)
       } catch (err) {
+        if (!list.length || !(err instanceof AttachmentError)) throw err
         putBack()
         const now = batch.current
         now.files = [...list, ...now.files]
         setFiles(now.files)
-        setError(messageOf(err))
+        setError(err.message)
       }
     }
   }

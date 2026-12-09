@@ -28,7 +28,6 @@ object WidgetStore {
         val prefs = Prefs(context)
         val before = prefs.widget
         if (model.locked) {
-            QuickAddOverlayPool.invalidateSession()
             prefs.savedViews = null
             val config = PinnedViewConfig.parse(prefs.pinnedView)
             if (model.count == 0 && !org.json.JSONObject(json).has("actions")) {
@@ -70,7 +69,6 @@ object WidgetStore {
         prefs.habitPending = null
         prefs.pinnedView = null
         prefs.savedViews = null
-        QuickAddOverlayPool.invalidateSession()
         prefs.clearCalendarOffsets()
         prefs.clearWidgetProjects()
         prefs.clearWidgetThemes()
@@ -218,7 +216,7 @@ class TodayWidget : AppWidgetProvider() {
                 val v = RemoteViews(context.packageName, R.layout.widget_today)
                 WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title, hasAdd = true, moreId = R.id.more)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/today", 100))
-                v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
+                v.setOnClickPendingIntent(R.id.add, WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_today), "/today"))
                 v.setTextViewText(R.id.count, model?.visibleCount(pending)?.toString() ?: "")
                 v.setTextViewText(R.id.updated, model?.let { context.getString(R.string.widget_updated, DateFormat.getTimeFormat(context).format(it.updatedAt)) } ?: "")
@@ -316,7 +314,7 @@ class UpcomingWidget : AppWidgetProvider() {
                 val v = RemoteViews(context.packageName, R.layout.widget_upcoming)
                 WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title, hasAdd = true, moreId = R.id.more)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/upcoming", 110))
-                v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
+                v.setOnClickPendingIntent(R.id.add, WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_upcoming), "/upcoming"))
                 v.setTextViewText(R.id.count, model?.upcoming?.let { model.upcomingCount(pending).toString() } ?: "")
                 v.setTextViewText(R.id.updated, model?.let { context.getString(R.string.widget_updated, DateFormat.getTimeFormat(context).format(it.updatedAt)) } ?: "")
@@ -408,7 +406,7 @@ class InboxWidget : AppWidgetProvider() {
                 val v = RemoteViews(context.packageName, R.layout.widget_inbox)
                 WidgetTheme.applyListContainer(v, prefs.widgetTheme(id), R.id.widget_title, hasAdd = true, moreId = R.id.more)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/inbox", 160))
-                v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
+                v.setOnClickPendingIntent(R.id.add, WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_inbox), "/inbox"))
                 v.setTextViewText(R.id.count, model?.inbox?.let { model.inboxCount(pending).toString() } ?: "")
                 v.setTextViewText(R.id.updated, model?.let { context.getString(R.string.widget_updated, DateFormat.getTimeFormat(context).format(it.updatedAt)) } ?: "")
@@ -504,7 +502,7 @@ class ProjectWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.pick, title)
                 v.setContentDescription(R.id.pick, context.getString(R.string.widget_project_pick_label, title))
                 v.setOnClickPendingIntent(R.id.pick, ProjectPickActivity.pending(context, id))
-                v.setOnClickPendingIntent(R.id.add, QuickAddOverlayActivity.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
+                v.setOnClickPendingIntent(R.id.add, WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
                 val projectPath = project?.let { "/project/" + java.net.URLEncoder.encode(it.id, "UTF-8") } ?: "/today"
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, title, projectPath))
                 v.setTextViewText(R.id.count, project?.let { model.projectCount(it, pending).toString() } ?: "")
@@ -811,7 +809,7 @@ class QuickAddWidget : AppWidgetProvider() {
                     v.setTextViewText(R.id.quick_add_summary, summary ?: "")
                     v.setViewVisibility(R.id.quick_add_summary, if (summary == null) View.GONE else View.VISIBLE)
                 }
-                v.setOnClickPendingIntent(R.id.quick_add, QuickAddOverlayActivity.open(context, path, 2000 + id))
+                v.setOnClickPendingIntent(R.id.quick_add, WidgetStore.open(context, path, 2000 + id))
                 manager.updateAppWidget(id, v)
             }
         }

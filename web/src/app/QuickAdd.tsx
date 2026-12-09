@@ -296,21 +296,20 @@ export const QuickAdd = forwardRef<HTMLTextAreaElement, {
   async function add(open: boolean, title?: string) { // `title`: a picked ticked item (reusable-suggest) in place of the typed title, tokens kept
     const line = value.trim()
     if (!line || (parsed && !parsed.title && !title)) return // only attributes typed so far; wait for a title
+    const snapshot = parsed
     const description = notes?.trim()
     const send = pasted.take() // the pasted files go with the task (quick-add-files D1)
     // Clear first so the next entry can be typed while labels are being created.
-    change('')
+    valueRef.current = ''
+    setValue('')
+    setDismissed([])
+    setHighlight(null)
     if (notes !== null) notesField.close()
-    await send(async (files) => {
-      const typed: QuickAddInput = parsed ? await toTaskInput(parsed, { labels, createLabel: createLabelByName }) : { title: line }
-      const input = { ...typed, ...(title && { title }), ...(description && { description }), ...(files.length > 0 && { files }) }
-      await (open && onAddAndOpen ? onAddAndOpen(input) : onAdd(input))
-    }, () => {
-      if (valueRef.current) return
-      change(value)
-      setDismissed(dismissed)
-      if (notes !== null) notesField.setNotes((current) => current ?? notes)
-    })
+    // Unknown @names become labels first (one op each), then the task references their ids.
+    const typed: QuickAddInput = snapshot ? await toTaskInput(snapshot, { labels, createLabel: createLabelByName }) : { title: line }
+    const parsedInput = title ? { ...typed, title } : typed
+    const input = description ? { ...parsedInput, description } : parsedInput
+    await send(input, (i) => (open && onAddAndOpen ? onAddAndOpen(i) : onAdd(i)), () => { if (!valueRef.current) change(value) })
   }
 
   // A pasted list (paste-to-tasks D1): offered as one task per line, or pasted as one line.
@@ -323,6 +322,7 @@ export const QuickAdd = forwardRef<HTMLTextAreaElement, {
       if (onAddMany) await onAddMany(inputs)
       else for (const input of inputs) await onAdd(input)
       change('')
+      setDismissed([])
       pasted.clear()
     },
     onPasteAsLine: (text) => { change(text); caretTo(text.length) },
