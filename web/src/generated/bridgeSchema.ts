@@ -1929,7 +1929,8 @@ export const DEFS: Record<string, Node> = {
       "list-move",
       "row-details",
       "capture",
-      "battery-settings"
+      "battery-settings",
+      "wear-action"
     ],
     "x-since": 0
   },

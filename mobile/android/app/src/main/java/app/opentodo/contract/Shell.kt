@@ -40,6 +40,7 @@ enum class ShellCapability(val wire: String) {
     ROW_DETAILS("row-details"),
     CAPTURE("capture"),
     BATTERY_SETTINGS("battery-settings"),
+    WEAR_ACTION("wear-action"),
     ;
 
     companion object {
