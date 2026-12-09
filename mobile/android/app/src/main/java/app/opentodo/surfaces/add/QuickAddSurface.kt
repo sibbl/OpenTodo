@@ -65,6 +65,15 @@ class QuickAddSurface(
     /** The web sheet is wanted instead: a locked account, or a web app without the view (D4, D5). */
     var fallback: () -> Unit = {}
 
+    /** A capture outside the app returns to the launcher after a local save. */
+    interface Capture {
+        fun saved()
+        fun openApp(line: ShellQuickAddLine)
+    }
+    var capture: Capture? = null
+    var submitting by mutableStateOf(false)
+        private set
+
     private var channel: SurfaceChannel? = null
     private var asked = 0L
     private var drawn = 0L
@@ -80,7 +89,8 @@ class QuickAddSurface(
     }
 
     /** Opens over [route], with the line kept from last time, and asks for its preview. */
-    fun open(route: String) {
+    fun open(route: String, prefill: String? = null) {
+        if (prefill != null) value = TextFieldValue(prefill, TextRange(prefill.length))
         this.route = route
         shown = true
         changed()
@@ -88,7 +98,7 @@ class QuickAddSurface(
     }
 
     fun close() {
-        if (!shown) return
+        if (!shown || submitting) return
         shown = false
         tool = null
         toast = null
@@ -109,6 +119,7 @@ class QuickAddSurface(
 
     /** The field changed: the dismissed parts and the tint move with the words, and the web app reads the new line. */
     fun edit(v: TextFieldValue) {
+        if (submitting) return
         val before = value.text
         value = v
         if (v.text == before) return
@@ -160,6 +171,7 @@ class QuickAddSurface(
 
     private fun giveWay() {
         if (!shown) return
+        if (capture != null) { fallback(); return }
         close()
         fallback()
     }
@@ -209,7 +221,7 @@ class QuickAddSurface(
         serial++
     }
 
-    val canSend: Boolean get() = value.text.isNotBlank()
+    val canSend: Boolean get() = !submitting && value.text.isNotBlank()
 
     /** Adds the line (or each pasted line); the field empties at once and gets the line back if the add fails. */
     fun send() {
@@ -218,12 +230,20 @@ class QuickAddSurface(
         val line = line()
         val kept = value to dismissed
         val lines = value.text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-        clear()
-        ask()
+        if (capture == null) {
+            clear()
+            ask()
+        } else submitting = true
         ch.intent(INTENT, ShellQuickAdd(line = line, lines = if (lines.size > 1) lines else null).toJson()) { a ->
+            submitting = false
             when (a) {
                 is SurfaceChannel.Answer.Data -> {
                     val r = a.data?.let { try { ShellIntentResult.fromJson(it) } catch (e: ContractException) { null } }
+                    if (r != null && capture != null) {
+                        submitting = true
+                        capture?.saved()
+                        return@intent
+                    }
                     val message = r?.message
                     if (!message.isNullOrEmpty()) toast = ListToast(message, r.undo, ++toasts)
                 }
@@ -235,6 +255,7 @@ class QuickAddSurface(
                         ask()
                     }
                     if (a.code == ShellChannelErrorCode.LOCKED) giveWay()
+                    else if (capture != null && !a.message.isNullOrEmpty()) toast = ListToast(a.message, null, ++toasts)
                 }
             }
         }
@@ -243,7 +264,9 @@ class QuickAddSurface(
     /** More options: the web sheet opens with the line for notes, voice and files (D3). */
     fun more() {
         val ch = channel ?: return
+        if (submitting) return
         val line = line()
+        capture?.let { it.openApp(line); return }
         clear()
         close()
         ch.intent(INTENT, ShellQuickAdd(line = line, open = true).toJson()) {}
