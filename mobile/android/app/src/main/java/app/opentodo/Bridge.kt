@@ -194,13 +194,13 @@ class Bridge(
                 val raw = args.optString(0, "")
                 val wv = attachedWebView
                 if (HabitCompat.hasNativeHabits(raw)) {
-                    main.post { wv?.evaluateJavascript("window.__opentodoNativeHabits=true;", null) }
+                    main.post { wv?.evaluateForServer(origin, "window.__opentodoNativeHabits=true;") }
                 }
                 when {
                     wv != null && HabitCompat.needsEnrich(raw) ->
-                        main.post { wv.evaluateJavascript(HabitCompat.enrichScript(raw), null) }
+                        main.post { wv.evaluateForServer(origin, HabitCompat.enrichScript(raw)) }
                     wv != null && WidgetMetaCompat.needsEnrich(raw) ->
-                        main.post { wv.evaluateJavascript(WidgetMetaCompat.enrichScript(raw), null) }
+                        main.post { wv.evaluateForServer(origin, WidgetMetaCompat.enrichScript(raw)) }
                     else -> {
                         WidgetStore.publish(context, raw)
                         habitPublication?.let { receive -> HabitModel.parse(raw)?.let(receive) }
