@@ -1595,7 +1595,8 @@ export const DEFS: Record<string, Node> = {
       "badge",
       "surfaces",
       "frame",
-      "root-back"
+      "root-back",
+      "wear-action"
     ],
     "x-since": 0
   },

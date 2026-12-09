@@ -21,7 +21,7 @@ import { pauseSession, resumeSession } from './focus/session'
 import { dismissReminder, snoozeReminder } from './reminders'
 import { resettable } from './moduleState'
 import type { Span } from './nlp'
-import { has } from './shell'
+import { has, type ShellWearResult } from './shell'
 import { seriesRule } from './recurring'
 import { deadlineFireAt, relativeFireAt } from './reminderTime'
 import type { Reminder, Task } from './types'
@@ -53,11 +53,13 @@ export type ShellUrlAction =
   | { kind: 'habit'; entries: HabitUrlEntry[] }
   | ({ kind: 'add'; id?: string } & QuickAddPreset)
   | { kind: 'focus'; action: FocusAction }
+  | { kind: 'wear' }
   | null
 
 /** Reads the action a shell put in the address, or null. */
 export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
   const p = new URLSearchParams(search)
+  if (p.get('wearAction') === '1') return { kind: 'wear' }
   const id = p.get('reminder')
   const action = p.get('action')
   if (id && (action === 'snooze' || action === 'dismiss' || action === 'done')) {
@@ -315,7 +317,12 @@ let failed = 0
 let stopped = false
 let added: string[] = []
 let storedHabits: HabitUrlEntry[] = []
-resettable('shellActions', () => { pendingAdd = null; added = []; storedHabits = []; stopped = false })
+let wear: ShellWearResult | undefined
+resettable('shellActions', () => { pendingAdd = null; added = []; storedHabits = []; wear = undefined; stopped = false })
+
+export function wearActionSaved(): ShellWearResult | undefined {
+  return wear
+}
 
 /** The dated check-ins stored by this page, including exact amount targets. */
 export function widgetHabitsStored(): readonly HabitUrlEntry[] {
@@ -379,7 +386,7 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
   const action = shellUrlAction(loc.search, loc.pathname)
   if (!action) return null
   const p = new URLSearchParams(loc.search)
-  for (const k of ['reminder', 'action', 'add', 'complete', 'habit']) p.delete(k)
+  for (const k of ['reminder', 'action', 'add', 'complete', 'habit', 'wearAction']) p.delete(k)
   if (action.kind === 'reminder') { p.delete('at'); p.delete('until') }
   if (action.kind === 'add') for (const k of ['id', 'workspace', 'project', 'label', 'priority', 'due']) p.delete(k)
   const query = p.toString()
@@ -407,6 +414,14 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
     // Only in a background run: any app can open the visible app at an address (android-habit-widget D3).
     if (has('background')) {
       await counted(() => storeWidgetHabits(action.entries))
+    }
+  }
+  else if (action.kind === 'wear') {
+    if (has('background') && has('wear-action')) {
+      await counted(async () => {
+        wear = await (await import('./shellWearAction')).applyPendingWearAction(() => stopped).catch(() => undefined)
+        return wear !== undefined
+      })
     }
   }
   else if (action.kind === 'focus') await applyFocusAction(action.action)
