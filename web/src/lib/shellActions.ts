@@ -38,11 +38,20 @@ export interface HabitUrlEntry {
   amount?: number
 }
 
+export interface QuickAddPreset {
+  text: string
+  workspace?: string
+  project?: string
+  labels?: string[]
+  priority?: 1 | 2 | 3 | 4
+  due?: string
+}
+
 export type ShellUrlAction =
   | { kind: 'reminder'; id: string; action: ReminderAction; at?: number; until?: number }
   | { kind: 'complete'; ids: string[]; on?: Record<string, string>; habits?: HabitUrlEntry[] }
   | { kind: 'habit'; entries: HabitUrlEntry[] }
-  | { kind: 'add'; text: string; id?: string; workspace?: string; project?: string }
+  | ({ kind: 'add'; id?: string } & QuickAddPreset)
   | { kind: 'focus'; action: FocusAction }
   | null
 
@@ -108,9 +117,23 @@ export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
   // A quick-add notification's reply also names the task's id (android-quick-add-notification D4).
   const addId = p.get('id')
   if (add != null) {
-    const workspace = p.get('workspace')?.trim().slice(0, 200)
-    const project = p.get('project')?.trim().slice(0, 200)
-    return { kind: 'add', text: add.slice(0, 500), ...(addId ? { id: addId } : {}), ...(workspace ? { workspace } : {}), ...(project ? { project } : {}) }
+    const workspace = p.get('workspace')?.trim().slice(0, 200) || undefined
+    const project = p.get('project')?.trim().slice(0, 200) || undefined
+    const labels = [...new Set(p.getAll('label').map((l) => l.trim().slice(0, 200)).filter(Boolean))].slice(0, 20)
+    const rawPriority = Number(p.get('priority'))
+    const priority = rawPriority === 1 || rawPriority === 2 || rawPriority === 3 || rawPriority === 4 ? rawPriority : undefined
+    const rawDue = p.get('due')?.trim()
+    const due = rawDue === 'today' || rawDue === 'tomorrow' || (rawDue && /^\d{4}-\d{2}-\d{2}$/.test(rawDue)) ? rawDue : undefined
+    return {
+      kind: 'add',
+      text: add.slice(0, 500),
+      ...(addId ? { id: addId } : {}),
+      ...(workspace ? { workspace } : {}),
+      ...(project ? { project } : {}),
+      ...(labels.length ? { labels } : {}),
+      ...(priority ? { priority } : {}),
+      ...(due ? { due } : {}),
+    }
   }
   return null
 }
@@ -358,7 +381,7 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
   const p = new URLSearchParams(loc.search)
   for (const k of ['reminder', 'action', 'add', 'complete', 'habit']) p.delete(k)
   if (action.kind === 'reminder') { p.delete('at'); p.delete('until') }
-  if (action.kind === 'add') for (const key of ['id', 'workspace', 'project']) p.delete(key)
+  if (action.kind === 'add') for (const k of ['id', 'workspace', 'project', 'label', 'priority', 'due']) p.delete(k)
   const query = p.toString()
   hist.replaceState(hist.state, '', `${loc.pathname}${query ? `?${query}` : ''}${loc.hash}`)
   if (action.kind === 'reminder') {
@@ -397,7 +420,14 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
     }
   }
   else {
-    pendingAdd = { text: action.text, dismissed: [] }
+    let text = action.text
+    if (action.workspace || action.project || action.labels || action.priority || action.due) {
+      const { preparePreset } = await import('./shellQuickAddPreset')
+      const draft = await preparePreset(action)
+      if ('error' in draft) throw new Error(draft.message)
+      text = draft.text
+    }
+    setQuickAddPrefill(text)
     if (!openQuickAdd()) pendingAdd = null
   }
   return action
