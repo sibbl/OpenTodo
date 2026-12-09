@@ -297,6 +297,7 @@ class MainActivity : AppCompatActivity(), Bridge.Host {
             val swipePayload = org.json.JSONObject.quote(SwipeActions.runtimePayloadJson(this))
             val swipeStatus = org.json.JSONObject.quote(SwipeActions.statusSummary(this))
             web.evaluateJavascript("window.__opentodoSwipeUpdate && window.__opentodoSwipeUpdate($swipePayload, $swipeStatus)", null)
+            frame?.update()
         }
     }
 
