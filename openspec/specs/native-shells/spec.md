@@ -605,15 +605,27 @@ When the web app saves a file in a shell, the shell SHALL open the phone's save 
 - **THEN** it does not call the method and saves the way it does in a browser
 
 ### Requirement: Back stays inside the Android app
-On Android, Back SHALL first close what the web app has open (a dialog, a sheet, a task), then go back in the app's history, and leave the app only from its first screen. This SHALL hold every time the app is shown, including after Back has left the app and the user returned to it without the app having been closed.
+On Android, Back SHALL first close what the web app has open (a dialog, a sheet, a task), then go back in the app's history. On the app's first screen, with nothing open, Back SHALL open the phone sidebar (the drawer) when the sidebar is a drawer, and Back with that drawer still open SHALL close it and leave the app; a drawer the user opened another way (the menu button, a swipe) SHALL close with Back as any open overlay. Where the sidebar is a column (a tablet), Back on the first screen SHALL leave the app. The app SHALL leave only from its first screen. This SHALL hold every time the app is shown, including after Back has left the app and the user returned to it without the app having been closed. The shell SHALL ask the page through the bridge capability `root-back`: it dispatches a cancelable event and stays only when the page cancelled it; a page that does not answer, answers otherwise or takes longer than 500 ms SHALL leave the app as before, so Back can never be stuck, and a shell or page without the capability SHALL keep leaving the app from the first screen. The script and answers SHALL be part of the shared bridge fixtures. It changes no data, so offline behaviour and convergence are unaffected.
 
 #### Scenario: Back after returning
 - **WHEN** the user leaves the app with Back from Today, opens it again from the launcher, opens a task and presses Back
 - **THEN** the task closes and the app stays open on Today
 
 #### Scenario: Back on the first screen
-- **WHEN** the user presses Back on the screen the app started on, with nothing open
-- **THEN** the app goes to the background, as any Android app does
+- **WHEN** the user presses Back on the screen the app started on, on a phone, with nothing open
+- **THEN** the sidebar opens and the app stays
+
+#### Scenario: Back with that sidebar open
+- **WHEN** the user presses Back again while the sidebar Back opened is still open
+- **THEN** the sidebar closes and the app goes to the background, as any Android app does
+
+#### Scenario: A sidebar opened with the menu button
+- **WHEN** the user opens the sidebar with the menu button on the first screen and presses Back
+- **THEN** the sidebar closes and the app stays on that screen
+
+#### Scenario: An older web app or shell
+- **WHEN** the shell does not list `root-back`, or the page does not answer within 500 ms
+- **THEN** Back on the first screen sends the app to the background, as before
 
 ### Requirement: Haptic feedback through the shell
 A shell MAY offer the bridge capability `haptics`: the web app names a kind of feedback, `tick` or `success`, and the shell plays the platform's own feedback for it, following the phone's system setting for touch feedback and needing no permission. A shell SHALL ignore a kind it does not know. The web app SHALL give `success` when a task is completed and `tick` when a long press lifts a row, only while the device's haptics preference is on; in a shell that lists the capability it SHALL use the bridge, and elsewhere it SHALL keep the browser's vibration. The Appearance preference SHALL be shown wherever either way is available. The kinds SHALL be part of the shared bridge fixtures.
@@ -1071,3 +1083,41 @@ The Android app SHALL offer a resizable **Habit** home-screen widget that tracks
 #### Scenario: Locked encrypted account
 - **WHEN** the encrypted account is locked
 - **THEN** the Habit widget shows no habit title, no history dots and no toggle action, and the habit picker asks the user to unlock OpenTodo
+
+### Requirement: List view over the bridge
+Over bridge version 2 the web app SHALL provide a `list` view for a list's route (Inbox, Upcoming, a project, a label) that lists exactly what the phone list for that route lists, in the same shape as the `today` view: each row with the phone row's facts, priority, actions and accessible name, the sections with their headings, counts (also in words, for a screen reader) and folds, the cards for the parts that stay web, the menu, and for Upcoming the week of days with their counts and each day's events. The page's `navigated` event SHALL say whether its route is a list the view draws, SHALL not be sent for the root while the launch's start view still opens, and a route it does not draw SHALL give the title alone. The `task` intent SHALL also fold and unfold a section, storing the fold where the web list stores it, and SHALL open the web project picker for one task. Locked accounts, deleted tasks and offline changes follow the `today` view's rules.
+
+#### Scenario: Same content
+- **WHEN** a project with two sections, one folded, is open in the web list and its `list` view is computed at the same moment
+- **THEN** both list the same tasks in the same sections and order, with the same details, and the folded section is folded in both
+
+#### Scenario: A fold the web list keeps
+- **WHEN** the person folds a project's section in the native list, then turns Native screens off and opens the project
+- **THEN** the web list shows the section folded, as a fold made in the web list on that device would be
+
+#### Scenario: A board
+- **WHEN** the person switches a project from List to Board while its native list is shown
+- **THEN** the page reports the route is not a native list, and the web board shows
+
+### Requirement: Quick add over the bridge
+Over bridge version 2 the web app SHALL provide a `quick-add` view, asked as a one-shot query with the line (text, caret, the list's route, dismissed spans). It SHALL answer from the web sheet's own parse with:
+- the recognised spans;
+- the chips with their words;
+- the unmatched tokens;
+- the dashed date chips;
+- the tools' options, each with what it puts in the line: a token, or the line with its new date words;
+- whether parsing is on.
+
+A `quick-add` intent SHALL add the line, or several pasted lines, as the web sheet adds them: the same parse, the same list defaults, created through the app's operations, answered with Undo. The `chrome` event SHALL say whether the add button adds a task. A locked account SHALL answer the view as locked.
+
+#### Scenario: Same chips
+- **WHEN** the native sheet asks the view for "Call Sam tomorrow 9 p1 #Home"
+- **THEN** the answer's chips and spans are those the web sheet shows for the same line at the same moment
+
+#### Scenario: Same task, offline
+- **WHEN** the phone is offline and the person sends "Call Sam tomorrow 9 p1 #Home" from the native sheet over the Inbox
+- **THEN** the task is created locally with that title, date, time, priority and project, Undo is offered, and the laptop shows it after the next sync
+
+#### Scenario: A dismissed chip
+- **WHEN** the person dismisses the date chip of "Read Friday's notes" and sends
+- **THEN** the task's title is "Read Friday's notes" and it has no date

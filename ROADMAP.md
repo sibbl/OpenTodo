@@ -46,7 +46,7 @@ Open changes, most of them part built.
 | [`ios-quick-look`](openspec/changes/ios-quick-look/) | An attached image or PDF opens in Quick Look in the iPhone app, without saving it first |  |
 | [`ios-web-location`](openspec/changes/ios-web-location/) | "Use my location" in a task's location editor works in the iPhone app |  |
 | [`home-assistant-zones`](openspec/changes/home-assistant-zones/) | Home Assistant's zones as saved locations, kept in step by Home Assistant; built, the integration's side follows | [#2188](https://github.com/OpenTodoApp/OpenTodo/issues/2188) |
-| [`click-selects-title`](openspec/changes/click-selects-title/) | **Shipped.** One click rule in every list: a first click selects the row (and shows it beside the list), a second click edits its title, `a` adds a subtask after a click; the device setting went, and the account's "Click a task to" (`click-default`) keeps Open details | [#1405](https://github.com/OpenTodoApp/OpenTodo/issues/1405) |
+| [`click-selects-title`](openspec/changes/archive/2026-12-08-click-selects-title/) | **Shipped.** One click rule in every list: a first click selects the row (and shows it beside the list), a second click edits its title, `a` adds a subtask after a click; the device setting went, and the account's "Click a task to" (`click-default`) keeps Open details | [#1405](https://github.com/OpenTodoApp/OpenTodo/issues/1405) |
 | [`day-manual-order`](openspec/changes/archive/2026-11-24-day-manual-order/) | **Shipped.** Arrange a day by hand in Today (any grouping) and Upcoming, one order for both; a day's tasks by part of the day under Due date | [#1480](https://github.com/OpenTodoApp/OpenTodo/issues/1480) |
 | [`new-project-top-level`](openspec/changes/new-project-top-level/) | New project in the sidebar starts at the top level, whatever project is on screen | [#1759](https://github.com/OpenTodoApp/OpenTodo/issues/1759) |
 | [`drag-edge-scroll`](openspec/changes/drag-edge-scroll/) | Dragging a task or a project on a phone scrolls the list at its edge | [#1760](https://github.com/OpenTodoApp/OpenTodo/issues/1760) |
@@ -58,6 +58,8 @@ Open changes, most of them part built.
 | [`perf-relative-budgets`](openspec/changes/perf-relative-budgets/) | Server time budgets relative to the speed of the machine that runs the benchmark | [#1656](https://github.com/OpenTodoApp/OpenTodo/issues/1656) |
 | [`statistics-time-entries`](openspec/changes/archive/2026-12-01-statistics-time-entries/) | Statistics lists the period's own time entries, each opening its task's Time tab; a Today period; Today's tracked total links to it | [#2392](https://github.com/OpenTodoApp/OpenTodo/issues/2392) |
 | [`statistics-inspect`](openspec/changes/archive/2026-12-01-statistics-inspect/) | Statistics uses the width of a large screen, shows its tiles and panels as cards with a shape each, and lists the tasks behind any tile or chart mark; time by label and the previous period on each bar | [#2404](https://github.com/OpenTodoApp/OpenTodo/issues/2404) |
+| [`agent-accounts`](openspec/changes/agent-accounts/) | Human-owned, non-interactive agent accounts that authenticate with `agent`-scoped tokens, join shared projects as assignable members, and stay within a task-and-comment capability ceiling |  |
+| [`a2a-dispatch`](openspec/changes/a2a-dispatch/) | Outbound A2A v1.0 delegation of tasks assigned to an agent account, with status polling, results written back as comments, human follow-up replies, and cancellation |  |
 
 ### Next
 
@@ -302,6 +304,9 @@ These changes come from the owner's November review of the screens used every da
 | [`floating-surfaces`](openspec/changes/archive/2026-12-01-floating-surfaces/) | One floating surface for every menu, picker and list, with a shadow that reads in dark, compact rows and thin themed scrollbars; quick add's calendar and field lists open next to their button | [#2402](https://github.com/OpenTodoApp/OpenTodo/issues/2402) |
 | [`inbox-row-polish`](openspec/changes/archive/2026-12-08-inbox-row-polish/) | A row's actions show on hover or Tab into them, never over the title as the cursor moves; keyboard focus marks the row, not the title; a web address in a title reads short | |
 | [`sidebar-room`](openspec/changes/archive/2026-12-08-sidebar-room/) | Add task becomes a + after Search in the sidebar's header, the rail keeps Search at the top, and with a mouse a project row's count, menu and shared mark lay over the end of its name instead of taking its room (labels, views and favourites to follow) | |
+| [`settings-rethink`](openspec/changes/settings-rethink/) | Settings search generated from every copy row with ranked full-width results and palette integration, a Features page for the feature switches, and a Settings home on wide screens | |
+| [`task-panel-timeline`](openspec/changes/task-panel-timeline/) | A task's comments and changes as one timeline, oldest first, ending at the composer, with an All and Comments filter; Version history and Time entries as dialogs from the task's menu; labels on their own facet line and the tracked time on How | |
+| [`triage-decision-groups`](openspec/changes/triage-decision-groups/) | Process the Inbox groups its decisions from 768 px by when, where and done, with Back, Skip and Open at the row's end, and the card lists the task's open subtasks | |
 
 Each change ships on its own, in any order. Only `sidebar-brand-and-row-grid` and `quick-filters` add op fields: the additive `user_prefs.upcoming_later` and `user_prefs.quick_filters`. The others change interface only, and every value they write reads the same in 1.0 clients.
 
@@ -371,8 +376,9 @@ One engine, native screens: the web app stays the only engine (sync, encryption,
 | [`native-kit`](openspec/changes/archive/2026-12-05-native-kit/) | **Shipped.** Tokens, the account's theme and Inter in native code, and the shared row, circle, header, sheet and toast in Compose and SwiftUI, with CI screenshots | |
 | [`native-chrome-android`](openspec/changes/archive/2026-12-07-native-chrome-android/) | **Shipped.** The Android app's native tab bar, add button, navigation and predictive back around the web pages, and a cold start from the last list (Settings → Native screens, beta) | |
 | [`native-today-android`](openspec/changes/archive/2026-12-08-native-today-android/) | **Shipped.** Today as a native list on Android: swipes, holds, drag, Undo and an instant start (Settings → Native screens, beta) | |
-| `native-lists-android` | Inbox, Upcoming, projects and labels as native lists on Android | |
-| `native-quick-add` | A native quick-add sheet with the web app's parser, and a native date picker | |
+| [`native-lists-android`](openspec/changes/archive/2026-12-08-native-lists-android/) | **Shipped.** Inbox, Upcoming, projects in List layout and labels as native lists on Android, with the week strip, folds and Move to project (Settings → Native screens, beta) | |
+| `native-lists-polish` | What the lists' and quick add's device checks left web-only or open: the Inbox's Process, subtask folding, a project's dot and progress, a section's add, display options and layout in the native menu; the quick-add sheet's redraws per keystroke, its tint per kind and its dashed Project and Label chips | |
+| [`native-quick-add`](openspec/changes/archive/2026-12-08-native-quick-add/) | **Shipped.** The add button opens a native quick-add sheet on Android with the web app's parser: tinted words, chips, dates, tools, Undo, pasted lines and More options (Settings → Native screens, beta). iOS with `native-lists-ios` | |
 | [`tablet-shells`](openspec/changes/tablet-shells/) | iPad and Android tablets: keyboard shortcuts, a trackpad pointer, split view and resizable windows | |
 | `native-tablet-android` | A sidebar, list and detail on Android tablets | |
 | `wear-companion` | A Wear OS app: a tile, a complication, today's list, completing and adding by voice | |
