@@ -63,13 +63,14 @@ export async function startBackgroundRun(opts: { now?: () => number; sleep?: (ms
   const failedAtStart = reminderActionsFailed()
   // Captures from Siri are filed first, so the run also waits for their sync (apple-shortcuts D2).
   if (has('capture')) await Promise.race([import('./shellCaptures').then((m) => m.fileCaptures()).catch(() => undefined), sleep(BACKGROUND_CAPTURE_MS)])
+  const actionApplied = () => action?.kind === 'wear' ? !!wearActionSaved() : reminderActionsApplied() !== appliedAtStart
   for (;;) {
     const snap = syncSnapshot()
     const outbox = await db.outbox.count().catch(() => 0)
     const settled = backgroundSettled({
       elapsed: now() - started,
       sync: { state: snap.state, lastSyncedAt: snap.lastSyncedAt },
-      actionPending: wantsAction && reminderActionsApplied() === appliedAtStart && reminderActionsFailed() === failedAtStart,
+      actionPending: wantsAction && !actionApplied() && reminderActionsFailed() === failedAtStart,
       outbox,
     })
     if (settled) break
@@ -81,7 +82,7 @@ export async function startBackgroundRun(opts: { now?: () => number; sleep?: (ms
   // A reply that is not in `added` comes back as a notification (android-quick-add-notification D4).
   // An action not applied by now (it failed, or is still waiting) is `failed`: the shell runs it
   // again, so one still waiting stops rather than write as well (#2183).
-  const failed = wantsAction && reminderActionsApplied() === appliedAtStart
+  const failed = wantsAction && !actionApplied()
   if (failed) stopShellActions()
   backgroundDone({ added: [...notificationAddsSaved()], wear: wearActionSaved(), ...(failed ? { failed } : {}) })
 }
