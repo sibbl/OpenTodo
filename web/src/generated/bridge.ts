@@ -803,8 +803,8 @@ export interface ShellWidgetBadge {
   counts: Record<string, number>
 }
 
-/** What a widget may ask of the web app (android-widget-list D3): `complete` opens `/?complete=<id>`; `complete-on` lets a tick name its occurrence, `<id>@<due>`. */
-export type ShellWidgetAction = "complete" | "complete-on"
+/** What a widget may ask of the web app (android-widget-list D3): `complete` opens `/?complete=<id>`; `complete-on` lets a tick name its occurrence, `<id>@<due>`; `habit-check` opens `/?habit=<id>@<date>:check|uncheck`. */
+export type ShellWidgetAction = "complete" | "complete-on" | "habit-check"
 
 /** The argument of `publishWidget`: everything every widget and the badge draw, on every change. */
 export interface ShellWidgetData {
@@ -831,6 +831,39 @@ export interface ShellWidgetData {
   /** The account shows deadlines as dates (deadline-dates D1); absent when off. */
   deadlineDates?: true
   badge?: ShellWidgetBadge
+  habits?: ShellWidgetHabit[]
+}
+
+/** One day's state in the Habit widget's history grid (android-habit-widget D1). */
+export type ShellWidgetHabitDayState = "blank" | "done" | "tiny" | "partial" | "skipped" | "missed" | "rest" | "pending" | "upcoming"
+
+/** One day cell of a Habit widget's 28-day history. */
+export interface ShellWidgetHabitDay {
+  day: string
+  state: ShellWidgetHabitDayState
+}
+
+/** Where a habit's current occurrence stands today. */
+export type ShellWidgetHabitState = "kept" | "due" | "later"
+
+/** One habit for the Habit widget (android-habit-widget D1). Locked: id, checked and streak only, no title, unit or days. */
+export interface ShellWidgetHabit {
+  id: string
+  title?: string
+  checked: boolean
+  state?: ShellWidgetHabitState
+  streak: number
+  best?: number
+  amount?: number
+  goal?: number
+  nextAmount?: number
+  step?: number
+  unit?: string
+  target?: number
+  period?: string
+  kept?: number
+  color?: string
+  days?: ShellWidgetHabitDay[]
 }
 
 /** The payload definition of each bridge method that takes JSON. */
@@ -995,4 +1028,8 @@ export const SINCE = {
   ShellWidgetBadge: 0,
   ShellWidgetAction: 0,
   ShellWidgetData: 0,
+  ShellWidgetHabitDayState: 1,
+  ShellWidgetHabitDay: 1,
+  ShellWidgetHabitState: 1,
+  ShellWidgetHabit: 1,
 } as const
