@@ -178,4 +178,5 @@
     <string name="widget_habit_tiny_check">Valider la version minimale : %1$s</string>
     <string name="widget_habit_show_tiny">Bouton version minimale</string>
     <string name="widget_habit_show_tiny_desc">Afficher un second bouton en bas à droite pour la version minimale</string>
+    <string name="wear_action_failed">OpenTodo n’a pas pu enregistrer une modification de votre montre.</string>
 </resources>

@@ -428,8 +428,10 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
     public var deadlineDates: Bool?
     public var badge: ShellWidgetBadge?
     public var habits: [ShellWidgetHabit]?
+    /// The web app accepts explicit workspace and project identifiers on background quick add.
+    public var wearQuickAddDestination: Bool?
 
-    public init(updatedAt: Int, locked: Bool, count: Int, overdue: Int, tasks: [ShellWidgetTodayRow], actions: [ShellWidgetAction]? = nil, today: String? = nil, snoozeUntil: Bool? = nil, dayStart: Int? = nil, completed: ShellWidgetCompleted? = nil, upcoming: ShellWidgetUpcoming? = nil, calendar: ShellWidgetCalendar? = nil, inbox: ShellWidgetInbox? = nil, projects: [ShellWidgetProject]? = nil, workspaces: [ShellWidgetWorkspace]? = nil, labels: [ShellWidgetLabel]? = nil, workspaceInboxes: [ShellWidgetWorkspaceInbox]? = nil, deadlineDates: Bool? = nil, badge: ShellWidgetBadge? = nil, habits: [ShellWidgetHabit]? = nil) {
+    public init(updatedAt: Int, locked: Bool, count: Int, overdue: Int, tasks: [ShellWidgetTodayRow], actions: [ShellWidgetAction]? = nil, today: String? = nil, snoozeUntil: Bool? = nil, dayStart: Int? = nil, completed: ShellWidgetCompleted? = nil, upcoming: ShellWidgetUpcoming? = nil, calendar: ShellWidgetCalendar? = nil, inbox: ShellWidgetInbox? = nil, projects: [ShellWidgetProject]? = nil, workspaces: [ShellWidgetWorkspace]? = nil, labels: [ShellWidgetLabel]? = nil, workspaceInboxes: [ShellWidgetWorkspaceInbox]? = nil, deadlineDates: Bool? = nil, badge: ShellWidgetBadge? = nil, habits: [ShellWidgetHabit]? = nil, wearQuickAddDestination: Bool? = nil) {
         self.updatedAt = updatedAt
         self.locked = locked
         self.count = count
@@ -450,6 +452,7 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         self.deadlineDates = deadlineDates
         self.badge = badge
         self.habits = habits
+        self.wearQuickAddDestination = wearQuickAddDestination
     }
 
     enum CodingKeys: String, CodingKey {
@@ -473,6 +476,7 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         case deadlineDates
         case badge
         case habits
+        case wearQuickAddDestination
     }
 
     public init(from decoder: Decoder) throws {
@@ -497,6 +501,7 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         deadlineDates = (try? values.decodeIfPresent(Bool.self, forKey: .deadlineDates)) == true ? true : nil
         badge = try values.decodeIfPresent(ShellWidgetBadge.self, forKey: .badge)
         habits = try values.decodeIfPresent([ShellWidgetHabit].self, forKey: .habits)
+        wearQuickAddDestination = try values.decodeIfPresent(Bool.self, forKey: .wearQuickAddDestination)
     }
 
     /// The limits Codable does not check: lengths, patterns, item counts and constants.

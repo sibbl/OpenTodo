@@ -526,6 +526,10 @@
             "$ref": "#/$defs/ShellWidgetHabit"
           },
           "maxItems": 50
+        },
+        "wearQuickAddDestination": {
+          "type": "boolean",
+          "description": "The web app accepts explicit workspace and project identifiers on background quick add."
         }
       },
       "required": [

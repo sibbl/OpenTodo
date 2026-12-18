@@ -804,6 +804,8 @@ export async function archiveProject(id: string): Promise<void> {
 }
 
 export type NewTaskInput = {
+  /** Explicit Inbox destination. An omitted workspace follows the current workspace. */
+  workspace_id?: string | null
   title: string; description?: string; project_id?: string | null; parent_id?: string | null; due?: Task['due']; priority?: Task['priority']; labels?: string[]
   estimate_minutes?: number | null
   /** Minutes already spent (quick add `30m/2h`): one closed time entry ending at creation (time-tracking D10). */
@@ -890,7 +892,10 @@ export async function planTask(input: NewTaskInput, position?: number, id = uuid
   if (input.origin) extra.origin = input.origin
   if (input.location) extra.location = input.location
   // A task without a project or parent lands in the current workspace's Inbox (workspaces).
-  if (!input.project_id && !input.parent_id) Object.assign(extra, await workspaceFields())
+  if (!input.project_id && !input.parent_id) {
+    if (input.workspace_id === undefined) Object.assign(extra, await workspaceFields())
+    else if (input.workspace_id !== null) extra.workspace_id = input.workspace_id
+  }
   // The fields' default values where the task lands (field-defaults D1); fields.ts imports this module.
   const defaults = input.project_id ? await (await import('./fields')).defaultValues(input.project_id) : null
   if (defaults) extra.fields = defaults

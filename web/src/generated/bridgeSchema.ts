@@ -1941,7 +1941,8 @@ export const DEFS: Record<string, Node> = {
       "frame",
       "root-back",
       "app-lock",
-      "withdraw-reminders"
+      "withdraw-reminders",
+      "wear-action"
     ],
     "x-since": 0
   },
@@ -2621,6 +2622,9 @@ export const DEFS: Record<string, Node> = {
           "$ref": "#/$defs/ShellWidgetHabit"
         },
         "maxItems": 50
+      },
+      "wearQuickAddDestination": {
+        "type": "boolean"
       }
     },
     "required": [

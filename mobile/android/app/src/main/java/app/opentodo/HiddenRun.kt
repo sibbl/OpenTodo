@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -54,12 +55,21 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val addText = inputData.getString(QUICK_ADD_TEXT)
         val addId = inputData.getString(QUICK_ADD_ID)
         val origin = Prefs(applicationContext).server ?: return Result.success().also { addFailed(addText, addId, emptySet()) }
+        if (inputData.getString("wearServer")?.let { it != origin } == true) return rejectedWearAction()
+        val wearAction = inputData.getString(WEAR_ACTION) ?: legacyWearAction(
+            inputData.getString("wearPatchId"), inputData.getString("wearPatchJson"), inputData.getBoolean("wearHabit", false),
+        )
+        val wearRequest = wearAction?.let {
+            JSONObject().put("id", id.toString()).put("action", it)
+                .put("receivedAt", inputData.getLong(WEAR_RECEIVED_AT, 0)).toString()
+        }
         // android-widget-list D2: a widget run takes every tick queued so far; a later run of the
         // chain that finds the queue empty has nothing to do.
         val widgetRun = inputData.getBoolean(WIDGET_RUN, false)
         val ticks = if (widgetRun) Prefs(applicationContext).takeWidgetQueue().takeIf { it.isNotEmpty() } ?: return Result.success() else emptyList()
-        val path = if (widgetRun) WidgetStore.completePath(ticks)
-        else if (addText != null && addId != null) QuickAddNotification.replyPath(addText, addId)
+        val path = if (wearRequest != null) WEAR_PATH
+        else if (widgetRun) WidgetStore.completePath(ticks)
+        else if (addText != null && addId != null) QuickAddNotification.replyPath(addText, addId, inputData.getString("wearWorkspace"), inputData.getString("wearProject"))
         else inputData.getString("path")?.takeIf { it.startsWith("/") } ?: "/"
         // The phone's copy of the web app (native-shells, Offline start), as the visible app uses
         // it: without the server the run still opens the web app, which stores the action as an
@@ -120,7 +130,7 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 }
             }
             val done = CompletableDeferred<Unit>()
-            Bridge(applicationContext, origin, null) { r -> result = r; done.complete(Unit) }.install(web)
+            Bridge(applicationContext, origin, null, wearAction = wearRequest) { r -> result = r; done.complete(Unit) }.install(web)
             web.loadUrl(url)
             // A server that never answers (a home address seen from another network) opens the copy too.
             timer.postDelayed({ if (!answered.get() && !fromCopy.get() && store.hasShell()) openCopy() }, COPY_DEADLINE_MS)
@@ -131,11 +141,38 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
             val saved = runCatching { JSONObject(result ?: "{}").optJSONArray("habits")?.length() == 1 }.getOrDefault(false)
             return if (saved) Result.success() else Result.retry()
         }
+        if (wearRequest != null) {
+            return when (wearActionResult(result, id)) {
+                "applied" -> Result.success()
+                "rejected" -> rejectedWearAction()
+                else -> if (runAttemptCount + 1 < ACTION_ATTEMPTS) Result.retry() else rejectedWearAction()
+            }
+        }
+        if (inputData.getString("wearServer") != null && (path.contains("complete=") || addId != null) &&
+            (!heard || loadFailed || runFailed(result) || (addId != null && addId !in QuickAddNotification.added(result)))) return Result.retry()
         addFailed(addText, addId, QuickAddNotification.added(result))
         // #2795: ticks the run did not store go back to the queue, for this run's next try or the next tick.
         if (widgetRun && notStored(heard, loadFailed, result)) ticks.forEach { Prefs(applicationContext).queueWidgetCompletion(it) }
         val again = if (widgetRun) retriesWidget(heard, loadFailed, result, runAttemptCount) else retriesAction(path, heard, loadFailed, result, runAttemptCount)
         return if (again) Result.retry() else Result.success()
+    }
+
+    private fun rejectedWearAction(): Result {
+        val context = applicationContext
+        android.util.Log.w("OpenTodoWear", "Watch action was not saved")
+        if (Scheduler.notificationsAllowed(context)) {
+            Notifier.ensureChannel(context)
+            val notice = NotificationCompat.Builder(context, Notifier.CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getString(R.string.wear_action_failed))
+                .setContentIntent(Notifier.open(context, "/", id.hashCode()))
+                .setAutoCancel(true)
+                .build()
+            try { context.getSystemService(NotificationManager::class.java).notify(id.hashCode(), notice) }
+            catch (_: SecurityException) { /* Notification permission changed after the check. */ }
+        }
+        return Result.success()
     }
 
     /** A reply the run did not save comes back as a notification that opens quick add with it (D4). */
@@ -170,6 +207,9 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val WIDGET_RUN = "widget"
         const val QUICK_ADD_TEXT = "quickAddText"
         const val QUICK_ADD_ID = "quickAddId"
+        const val WEAR_ACTION = "wearAction"
+        const val WEAR_RECEIVED_AT = "wearReceivedAt"
+        private const val WEAR_PATH = "/?wearAction=1"
         private const val SYNC_CHANNEL = "sync"
         private const val SYNC_NOTIFICATION = 7301
     }
@@ -203,10 +243,53 @@ internal fun runFailed(json: String?): Boolean = try {
     false
 }
 
+/** The WorkManager ID identifies the action even if the web app committed and the worker died. */
+internal fun wearActionResult(result: String?, id: UUID): String? {
+    val reply = runCatching { JSONObject(result ?: return null).optJSONObject("wear") }.getOrNull()
+    return reply?.takeIf { it.optString("id") == id.toString() }?.optString("status")
+}
+
+/** Work accepted by older phone builds already holds the data in a different shape. */
+internal fun legacyWearAction(id: String?, body: String?, habit: Boolean): String? {
+    if (id.isNullOrEmpty() || body.isNullOrEmpty()) return null
+    val patch = runCatching { JSONObject(body) }.getOrNull() ?: return null
+    return JSONObject().put("id", id).put("kind", if (habit) "legacyHabit" else "legacyEdit").put("patch", patch).toString()
+}
+
 object HiddenRun {
+    private val connected = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
     private const val PERIODIC = "refresh"
     private const val PUSHED = "pushed"
-    private const val WIDGET = "widget"
+    // Keep already-enqueued watch actions in their original order across upgrades.
+    private const val WATCH = "widget"
+    private const val WIDGET = "widget-local"
+
+    /** Returns after the phone has durably accepted the watch request. Its UUID also deduplicates lost replies. */
+    fun receiveWearAction(context: Context, id: UUID, action: WearProtocol.Action, raw: String): Boolean {
+        val prefs = Prefs(context)
+        val server = prefs.server ?: return false
+        val wm = WorkManager.getInstance(context)
+        if (wm.getWorkInfoById(id).get() != null) return true
+        val input = when (action) {
+            is WearProtocol.Action.Add -> workDataOf(
+                HiddenRunWorker.QUICK_ADD_TEXT to action.text, HiddenRunWorker.QUICK_ADD_ID to action.id,
+                "wearWorkspace" to action.workspaceId, "wearProject" to action.projectId,
+            )
+            is WearProtocol.Action.Edit, is WearProtocol.Action.Uncomplete, is WearProtocol.Action.Habit ->
+                workDataOf(HiddenRunWorker.WEAR_ACTION to raw, HiddenRunWorker.WEAR_RECEIVED_AT to System.currentTimeMillis())
+            is WearProtocol.Action.Complete -> {
+                val entry = action.date?.let { "${action.taskId}@$it" } ?: action.taskId
+                workDataOf("path" to "/?complete=" + URLEncoder.encode(entry, "UTF-8"))
+            }
+            WearProtocol.Action.Refresh -> workDataOf("path" to "/")
+        }
+        val request = OneTimeWorkRequestBuilder<HiddenRunWorker>().setId(id)
+            .setInputData(androidx.work.Data.Builder().putAll(input).putString("wearServer", server).build())
+        if (action == WearProtocol.Action.Refresh) request.setConstraints(connected)
+        wm.enqueueUniqueWork(WATCH, ExistingWorkPolicy.APPEND_OR_REPLACE, request.build()).result.get()
+        return true
+    }
 
     fun schedulePeriodic(context: Context) {
         if (Prefs(context).server == null) return
@@ -219,7 +302,8 @@ object HiddenRun {
     /** A notification action: applied locally at once and synced when there is a network; run again when it was not stored (#2183). */
     fun enqueueOnce(context: Context, path: String) {
         // Five runs over about a quarter of an hour (#2183).
-        val req = OneTimeWorkRequestBuilder<HiddenRunWorker>().setInputData(workDataOf("path" to path))
+        val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
+            .setInputData(workDataOf("path" to path))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
         WorkManager.getInstance(context).enqueue(req)
@@ -276,8 +360,8 @@ object HiddenRun {
     fun enqueueRefresh(context: Context) {
         if (Prefs(context).server == null) return
         val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
+            .setConstraints(connected)
             .setInputData(workDataOf("path" to "/"))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(PUSHED, ExistingWorkPolicy.KEEP, req)
     }

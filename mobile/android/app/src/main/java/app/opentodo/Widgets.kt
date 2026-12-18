@@ -40,6 +40,7 @@ object WidgetStore {
         prefs.habitPending = HabitPending.toJson(habitPruned)
         // The web app republishes on every local change; the same content within the minute shown changes no pixel.
         if (pruned == pending && habitPruned == habitPending && sameWithinAMinute(before, json)) return
+        WearSync.pushSnapshot(context, json)
         redraw(context)
     }
 
@@ -65,6 +66,7 @@ object WidgetStore {
         prefs.clearWidgetViews()
         prefs.clearWidgetHabits()
         HiddenRun.clearHabits(context)
+        WearSync.clearSnapshot(context)
         redraw(context)
     }
 

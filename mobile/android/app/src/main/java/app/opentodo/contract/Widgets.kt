@@ -463,6 +463,7 @@ data class ShellWidgetData(
     val deadlineDates: Boolean? = null,
     val badge: ShellWidgetBadge? = null,
     val habits: List<ShellWidgetHabit>? = null,
+    val wearQuickAddDestination: Boolean? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("updatedAt", updatedAt)
@@ -485,6 +486,7 @@ data class ShellWidgetData(
         deadlineDates?.let { put("deadlineDates", it) }
         badge?.let { put("badge", it.toJson()) }
         habits?.let { put("habits", org.json.JSONArray().also { a -> it.forEach { a.put(it.toJson()) } }) }
+        wearQuickAddDestination?.let { put("wearQuickAddDestination", it) }
     }
 
     companion object {
@@ -510,6 +512,7 @@ data class ShellWidgetData(
             deadlineDates = o.opt("deadlineDates")?.let { if (ContractJson.same(it, true)) true else null },
             badge = o.opt("badge")?.takeIf { it != JSONObject.NULL }?.let { ShellWidgetBadge.fromJson(ContractJson.obj(it, "ShellWidgetData.badge")) },
             habits = o.opt("habits")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.list(it, "ShellWidgetData.habits", 50) { v, a -> ShellWidgetHabit.fromJson(ContractJson.obj(v, a)) } },
+            wearQuickAddDestination = o.opt("wearQuickAddDestination")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.bool(it, "ShellWidgetData.wearQuickAddDestination") },
         )
 
         fun parse(json: String): ShellWidgetData = fromJson(ContractJson.obj(ContractJson.parse(json), "ShellWidgetData"))

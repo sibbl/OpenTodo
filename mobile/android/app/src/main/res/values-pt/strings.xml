@@ -178,4 +178,5 @@
     <string name="widget_habit_tiny_check">Registrar versão mínima: %1$s</string>
     <string name="widget_habit_show_tiny">Botão da versão mínima</string>
     <string name="widget_habit_show_tiny_desc">Mostrar um segundo botão no canto inferior direito para a versão mínima</string>
+    <string name="wear_action_failed">O OpenTodo não conseguiu salvar uma alteração do relógio.</string>
 </resources>

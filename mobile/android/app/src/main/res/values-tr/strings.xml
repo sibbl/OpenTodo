@@ -178,4 +178,5 @@
     <string name="widget_habit_tiny_check">Küçük sürümü kaydet: %1$s</string>
     <string name="widget_habit_show_tiny">Küçük alışkanlık düğmesi</string>
     <string name="widget_habit_show_tiny_desc">Küçük sürümü kaydetmek için sağ alt köşede ikinci bir düğme göster</string>
+    <string name="wear_action_failed">OpenTodo, saatinizden gelen bir değişikliği kaydedemedi.</string>
 </resources>

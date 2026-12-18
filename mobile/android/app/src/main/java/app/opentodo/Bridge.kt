@@ -30,6 +30,7 @@ class Bridge(
     private val origin: String,
     private val host: Host?,
     val channel: SurfaceChannel? = if (host != null) SurfaceChannel() else null,
+    private val wearAction: String? = null,
     private val backgroundDone: ((String?) -> Unit)? = null,
 ) {
     interface Host {
@@ -110,7 +111,7 @@ class Bridge(
         biometric = host != null && BiometricKeyStore.available(context),
         surfaces = channel != null,
         appLock = host != null && AppLock.secure(context),
-    )
+    ) + if (host == null && backgroundDone != null && wearAction != null) listOf("wear-action") else emptyList()
 
     /** False on a WebView too old for origin-restricted injection: the app then runs as the plain web app. */
     fun install(webView: WebView): Boolean {
@@ -177,6 +178,7 @@ class Bridge(
             "openAlarmSettings" -> if (host != null) main.post { host.openAlarmSettings() }
             "allowUrgentAlarms" -> if (host != null) main.post { host.allowUrgentAlarms() }
             // android-quick-add-notification D4: an optional JSON of what the run saved, `{"added": [ids]}`.
+            "wearAction" -> answer(if (host == null && backgroundDone != null) wearAction else null)
             "backgroundDone" -> if (host == null) backgroundDone?.invoke(args.optString(0, "").ifEmpty { null })
             // shell-reveal-on-paint D2: only the visible app has a launch screen to end.
             "painted" -> if (host != null) main.post { host.painted() }
@@ -350,6 +352,7 @@ class Bridge(
                 confirmSnooze: function (id, at, until) { send('confirmSnooze', [String(id), at, until]) },
                 openAlarmSettings: function () { send('openAlarmSettings', []) },
                 allowUrgentAlarms: function () { send('allowUrgentAlarms', []) },
+                wearAction: function () { return call('wearAction', []) },
                 backgroundDone: function (json) { send('backgroundDone', json == null ? [] : [String(json)]) },
                 painted: function () { send('painted', []) },
                 textScaleApplied: function () { send('textScaleApplied', []) },
