@@ -1035,6 +1035,7 @@
   "Add": [
     "web/src/app/AppLinksSettings.tsx",
     "web/src/app/PlanView.tsx",
+    "web/src/app/SwipeSettingsRows.tsx",
     "web/src/app/WorkspaceMembers.tsx",
     "web/src/app/assistant/MemorySettings.tsx",
     "web/src/app/desk/FormBuilder.tsx",
@@ -4111,6 +4112,7 @@
     "web/src/app/focus/FocusView.tsx",
     "web/src/app/rules/RuleFields.tsx",
     "web/src/app/surfaces/listParts.ts",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-detail/OccurrenceScope.tsx",
     "web/src/app/task-list/ListChrome.tsx",
     "web/src/app/task-list/RowSwipe.tsx"
@@ -5303,6 +5305,7 @@
     "web/src/app/goals/GoalPage.tsx",
     "web/src/app/habits/HabitPage.tsx",
     "web/src/app/notes/NoteRow.tsx",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-detail/CommentsTab.tsx",
     "web/src/app/task-detail/TaskActionsMenu.tsx",
     "web/src/app/task-detail/TimeTab.tsx",
@@ -6046,6 +6049,7 @@
     "web/src/app/bulk/BulkActions.tsx",
     "web/src/app/routines/RoutinesView.tsx",
     "web/src/app/routines/StepCard.tsx",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-detail/TaskActionsMenu.tsx",
     "web/src/app/themes/ThemeEditor.tsx",
     "web/src/app/themes/YourThemes.tsx"
@@ -6239,6 +6243,9 @@
   ],
   "Edit this occurrence alone and move the series on": [
     "web/src/app/RecurrenceField.tsx"
+  ],
+  "Edit title": [
+    "web/src/app/swipeSettings.ts"
   ],
   "Edit webhook": [
     "web/src/app/WebhooksPanel.tsx"
@@ -9750,6 +9757,7 @@
     "web/src/app/routines/Starters.tsx",
     "web/src/app/routines/wordPicker.tsx",
     "web/src/app/surfaces/sidebarView.ts",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-detail/Facets.tsx",
     "web/src/app/task-detail/TaskFacts.tsx",
     "web/src/app/task-detail/useTaskFacts.tsx",
@@ -11203,7 +11211,8 @@
     "web/src/app/Sections.tsx",
     "web/src/app/bulk/BulkActions.tsx",
     "web/src/app/notes/NoteBulkActions.tsx",
-    "web/src/app/surfaces/listParts.ts"
+    "web/src/app/surfaces/listParts.ts",
+    "web/src/app/swipeSettings.ts"
   ],
   "Move to section": [
     "web/src/app/bulk/BulkActions.tsx"
@@ -11803,6 +11812,7 @@
     "web/src/app/routines/words.tsx",
     "web/src/app/rules/RuleFields.tsx",
     "web/src/app/surfaces/listParts.ts",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-list/EarlierActions.tsx",
     "web/src/app/task-list/RowSwipe.tsx",
     "web/src/lib/dates.ts",
@@ -13143,6 +13153,7 @@
     "web/src/app/NotificationsSettings.tsx",
     "web/src/app/ShellNotifications.tsx",
     "web/src/app/SsoPanel.tsx",
+    "web/src/app/SwipeSettingsRows.tsx",
     "web/src/app/TwoFactorPanel.tsx",
     "web/src/app/WorkspaceFeatures.tsx",
     "web/src/app/assistant/AssistantSettings.tsx",
@@ -14845,10 +14856,12 @@
     "web/src/app/filter/ConditionEditor.tsx",
     "web/src/app/quickadd/FieldRows.tsx",
     "web/src/app/rules/RuleFields.tsx",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-detail/Facets.tsx",
     "web/src/app/task-detail/useTaskFacts.tsx",
     "web/src/app/task-list/InlineEditor.tsx",
     "web/src/app/task-list/RowActionCluster.tsx",
+    "web/src/app/task-list/SwipeTray.tsx",
     "web/src/app/views/DisplayPanel.tsx",
     "web/src/lib/facets.ts",
     "web/src/lib/rules/proposal.ts",
@@ -15942,6 +15955,7 @@
     "web/src/app/noteCommentsView.tsx",
     "web/src/app/rules/RuleFields.tsx",
     "web/src/app/surfaces/listParts.ts",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-list/RowSwipe.tsx",
     "web/src/page/TaskPageScreen.tsx"
   ],
@@ -16912,6 +16926,7 @@
     "web/src/app/BackupsPanel.tsx",
     "web/src/app/ScheduleSheet.tsx",
     "web/src/app/TriageView.tsx",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-detail/TaskFacts.tsx",
     "web/src/app/task-detail/useTaskFacts.tsx",
     "web/src/app/task-list/RowActionCluster.tsx",
@@ -18987,6 +19002,12 @@
   ],
   "Swatches": [
     "web/src/ui/ColourField.tsx"
+  ],
+  "Swipe left": [
+    "web/src/app/SwipeSettingsRows.tsx"
+  ],
+  "Swipe right": [
+    "web/src/app/SwipeSettingsRows.tsx"
   ],
   "Swipe right to complete, left to schedule. Also in a task's menu.": [
     "web/src/app/task-list/RowSwipe.tsx"
@@ -21807,6 +21828,7 @@
     "web/src/app/sidebarDestinations.tsx",
     "web/src/app/surfaces/listParts.ts",
     "web/src/app/surfaces/useTodayView.ts",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-list/EarlierActions.tsx",
     "web/src/app/task-list/RowSwipe.tsx",
     "web/src/app/task-list/useListScreen.tsx",
@@ -21903,6 +21925,7 @@
     "web/src/app/routines/words.tsx",
     "web/src/app/rules/RuleFields.tsx",
     "web/src/app/surfaces/listParts.ts",
+    "web/src/app/swipeSettings.ts",
     "web/src/app/task-list/EarlierActions.tsx",
     "web/src/app/task-list/RowSwipe.tsx",
     "web/src/lib/dates.ts",

@@ -69,6 +69,8 @@ export interface ShellNavigated {
   painted?: boolean
   /** A launch of the app opens this route (the device's start view, or any list under Last used): the frame keeps its cold-start picture and view only of such a screen. Absent while unknown. */
   launch?: boolean
+  /** Use the hosted task rows for custom swipe actions on this device. */
+  webSwipes?: boolean
   /** The route is a list the `list` view draws (native-lists-android D5): Inbox, Upcoming, a project in its List layout, a label. Absent: it is not. */
   list?: boolean
 }
