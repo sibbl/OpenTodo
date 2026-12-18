@@ -18,6 +18,8 @@ import { QuickAdd, type QuickAddInput } from './QuickAdd'
 import { QUICK_ADD_DRAFT_KEYS } from './quickadd/draft'
 import type { Route } from './router'
 import { t } from '../lib/i18n'
+import { useEncryption } from '../lib/e2ee'
+import { act } from './actionError'
 import { handleShellUrl, takeQuickAddDraft } from '../lib/shellActions'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { addManyToList, addToList } from './reuseAdd'
@@ -57,6 +59,8 @@ const INBOX: Route = { view: 'inbox' }
 
 /** One capture session in the shell; context belongs to an opening, never to a later page. */
 export function useQuickAddSheet(route: Route) {
+  const enc = useEncryption()
+  const locked = enc.enabled && !enc.unlocked
   const [editor, setEditor] = useState<{
     id: number
     open: boolean
@@ -84,9 +88,9 @@ export function useQuickAddSheet(route: Route) {
       const prefill = takeQuickAddDraft()
       setEditor((previous) => ({ id: prefill ? previous.id + 1 : previous.id, open: true, context, prefill, outside }))
     })
-    void handleShellUrl(() => requestQuickAddSheet(undefined, true))
+    if (!locked || !new URLSearchParams(location.search).has('add')) act(handleShellUrl(() => requestQuickAddSheet(undefined, true)))
     return off
-  }, [])
+  }, [locked])
   return { ...editor, close, defaultsRoute: editor.outside ? INBOX : route }
 }
 
