@@ -179,4 +179,5 @@
     <string name="widget_habit_show_tiny">Mini-Gewohnheit-Button</string>
     <string name="widget_habit_show_tiny_desc">Zweiten Button unten rechts für die Mini-Version anzeigen</string>
     <string name="wear_action_failed">OpenTodo konnte eine Änderung von deiner Uhr nicht speichern.</string>
+    <string name="widget_view_current">Aktueller Arbeitsbereich</string>
 </resources>

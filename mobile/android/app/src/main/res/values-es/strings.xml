@@ -179,4 +179,5 @@
     <string name="widget_habit_show_tiny">Botón de versión mínima</string>
     <string name="widget_habit_show_tiny_desc">Mostrar un segundo botón abajo a la derecha para la versión mínima</string>
     <string name="wear_action_failed">OpenTodo no pudo guardar un cambio del reloj.</string>
+    <string name="widget_view_current">Espacio actual</string>
 </resources>

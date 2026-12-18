@@ -179,4 +179,5 @@
     <string name="widget_habit_show_tiny">Knop voor kleine gewoonte</string>
     <string name="widget_habit_show_tiny_desc">Toon rechtsonder een tweede knop om de kleine versie te registreren</string>
     <string name="wear_action_failed">OpenTodo kon een wijziging vanaf je horloge niet opslaan.</string>
+    <string name="widget_view_current">Huidige werkruimte</string>
 </resources>

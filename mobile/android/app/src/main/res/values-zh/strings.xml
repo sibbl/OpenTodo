@@ -178,4 +178,5 @@
     <string name="widget_habit_show_tiny">微习惯按钮</string>
     <string name="widget_habit_show_tiny_desc">在右下角显示第二个按钮以记录微习惯版本</string>
     <string name="wear_action_failed">OpenTodo 无法保存手表上的一项更改。</string>
+    <string name="widget_view_current">当前工作区</string>
 </resources>

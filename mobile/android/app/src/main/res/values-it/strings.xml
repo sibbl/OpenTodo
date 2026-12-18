@@ -179,4 +179,5 @@
     <string name="widget_habit_show_tiny">Pulsante versione minima</string>
     <string name="widget_habit_show_tiny_desc">Mostra un secondo pulsante in basso a destra per la versione minima</string>
     <string name="wear_action_failed">OpenTodo non ha potuto salvare una modifica dal tuo orologio.</string>
+    <string name="widget_view_current">Spazio attuale</string>
 </resources>

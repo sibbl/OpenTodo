@@ -1028,7 +1028,7 @@ export const SINCE = {
   ShellWidgetProject: 0,
   ShellWidgetWorkspace: 3,
   ShellWidgetLabel: 3,
-  ShellWidgetWorkspaceInbox: 1,
+  ShellWidgetWorkspaceInbox: 3,
   ShellWidgetBadge: 0,
   ShellWidgetAction: 0,
   ShellWidgetData: 0,
