@@ -143,4 +143,14 @@
     <string name="quick_add_preset_default">Predeterminado</string>
     <string name="quick_add_preset_save">Guardar</string>
     <string name="quick_add_preset_unlock">Desbloquea OpenTodo para elegir espacios, proyectos o etiquetas.</string>
+    <string name="action_snooze_30m">En 30 min</string>
+    <string name="action_snooze_1h">En 1 hora</string>
+    <string name="action_snooze_3h">En 3 horas</string>
+    <string name="action_snooze_tomorrow">Mañana 9:00</string>
+    <string name="action_snooze_until">Posponer…</string>
+    <string name="notif_action_remove">Quitar</string>
+    <string name="notif_action_add">Añadir</string>
+    <string name="notif_actions_title">Acciones de notificación</string>
+    <string name="notif_actions_configure">Configurar</string>
+    <string name="notif_actions_preview">Botones seleccionados (%1$d/%2$d)</string>
 </resources>
