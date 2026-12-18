@@ -153,4 +153,10 @@
     <string name="notif_actions_title">Bildirim eylemleri</string>
     <string name="notif_actions_configure">Yapılandır</string>
     <string name="notif_actions_preview">Seçilen düğmeler (%1$d/%2$d)</string>
+    <string name="widget_view">Görünüm</string>
+    <string name="widget_view_description">Herhangi bir çalışma alanından ve görünümden görevler</string>
+    <string name="widget_view_choose">Görünüm seç</string>
+    <string name="widget_view_workspace">Çalışma alanı</string>
+    <string name="widget_view_all_workspaces">Tüm çalışma alanları</string>
+    <string name="widget_view_section">Görünüm</string>
 </resources>

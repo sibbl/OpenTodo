@@ -153,4 +153,10 @@
     <string name="notif_actions_title">Notification actions</string>
     <string name="notif_actions_configure">Configure</string>
     <string name="notif_actions_preview">Selected buttons (%1$d/%2$d)</string>
+    <string name="widget_view">View</string>
+    <string name="widget_view_description">Tasks from any workspace and view</string>
+    <string name="widget_view_choose">Choose view</string>
+    <string name="widget_view_workspace">Workspace</string>
+    <string name="widget_view_all_workspaces">All workspaces</string>
+    <string name="widget_view_section">View</string>
 </resources>

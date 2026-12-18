@@ -152,4 +152,10 @@
     <string name="notif_actions_title">通知操作</string>
     <string name="notif_actions_configure">配置</string>
     <string name="notif_actions_preview">已选按钮 (%1$d/%2$d)</string>
+    <string name="widget_view">视图</string>
+    <string name="widget_view_description">任意工作区和视图中的任务</string>
+    <string name="widget_view_choose">选择视图</string>
+    <string name="widget_view_workspace">工作区</string>
+    <string name="widget_view_all_workspaces">所有工作区</string>
+    <string name="widget_view_section">视图</string>
 </resources>
