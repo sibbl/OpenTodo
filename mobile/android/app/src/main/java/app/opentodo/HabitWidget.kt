@@ -284,7 +284,7 @@ class HabitsListWidget : AppWidgetProvider() {
                 else -> "${effective.count { it.checked }}/${effective.size}"
             }
             val message = when {
-                model == null -> context.getString(R.string.widget_open_app)
+                model == null -> context.getString(if (rawWidget == null) R.string.widget_open_app else R.string.widget_habit_server_update)
                 model.locked -> context.getString(R.string.widget_habits_locked, model.habits.size)
                 else -> context.getString(R.string.widget_habit_none)
             }
