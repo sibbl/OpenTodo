@@ -339,7 +339,7 @@
         "id"
       ],
       "additionalProperties": false,
-      "x-since": 1
+      "x-since": 3
     },
     "ShellWidgetLabel": {
       "description": "One label for Quick add presets (android-quick-add-presets D1). Locked: id only, no name.",
@@ -361,7 +361,7 @@
         "id"
       ],
       "additionalProperties": false,
-      "x-since": 1
+      "x-since": 3
     },
     "ShellWidgetWorkspaceInbox": {
       "description": "One workspace's Inbox slice for workspace-scoped widgets (android-view-widget D1). Locked: workspaceId and count, no rows.",
