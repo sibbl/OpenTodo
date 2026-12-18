@@ -1032,8 +1032,8 @@ export const SINCE = {
   ShellWidgetBadge: 0,
   ShellWidgetAction: 0,
   ShellWidgetData: 0,
-  ShellWidgetHabitDayState: 1,
-  ShellWidgetHabitDay: 1,
-  ShellWidgetHabitState: 1,
-  ShellWidgetHabit: 1,
+  ShellWidgetHabitDayState: 3,
+  ShellWidgetHabitDay: 3,
+  ShellWidgetHabitState: 3,
+  ShellWidgetHabit: 3,
 } as const

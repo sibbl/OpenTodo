@@ -140,7 +140,7 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
         // Each habit work item carries one dated, idempotent intent. Only the engine can acknowledge it.
         if (path.startsWith("/habits?habit=")) {
             val saved = runCatching { JSONObject(result ?: "{}").optJSONArray("habits")?.length() == 1 }.getOrDefault(false)
-            return if (saved) Result.success() else Result.retry()
+            return if (saved || runAttemptCount + 1 >= ACTION_ATTEMPTS) Result.success() else Result.retry()
         }
         if (wearRequest != null) {
             return when (wearActionResult(result, id)) {
