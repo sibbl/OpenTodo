@@ -269,7 +269,9 @@ object HiddenRun {
         val wm = WorkManager.getInstance(context)
         if (wm.getWorkInfoById(id).get() != null) return true
         val input = when (action) {
-            is WearProtocol.Action.Add -> workDataOf(
+            is WearProtocol.Action.Add -> if (action.hasDayPart) {
+                workDataOf(HiddenRunWorker.WEAR_ACTION to raw, HiddenRunWorker.WEAR_RECEIVED_AT to System.currentTimeMillis())
+            } else workDataOf(
                 HiddenRunWorker.QUICK_ADD_TEXT to action.text, HiddenRunWorker.QUICK_ADD_ID to action.id,
                 "wearWorkspace" to action.workspaceId, "wearProject" to action.projectId,
             )

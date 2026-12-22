@@ -12,7 +12,7 @@ import type { ShellCapability, ShellCapture, ShellFocus, ShellGeofencePayload, S
 export type { ShellCapability, ShellCapture, ShellFocus, ShellGeofence, ShellGeofencePayload, ShellHaptic, ShellLocationPermission, ShellPermission, ShellPushError, ShellPushState, ShellPushSubscription, ShellQuickAddRequest, ShellQuickAddState, ShellReminder, ShellReminderWithdrawal, ShellSystemBars, ShellWidgetData } from '../generated/bridge'
 
 /** What a widget row may carry besides its own fields: its deadline and subtask progress. */
-export type ShellWidgetDetails = Pick<import('../generated/bridge').ShellWidgetTodayRow, 'deadline' | 'subtasks'>
+export type ShellWidgetDetails = Pick<import('../generated/bridge').ShellWidgetTodayRow, 'deadline' | 'subtasks' | 'dayPart'>
 
 /** The bridge version this web app speaks. */
 export const BRIDGE_VERSION = 1

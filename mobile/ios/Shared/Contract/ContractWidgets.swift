@@ -29,9 +29,11 @@ public struct ShellWidgetTodayRow: Codable, Equatable, Sendable, ContractValidat
     public var priority: Int
     public var overdue: Bool
     public var deadline: String?
+    /// Explicit part of the day on an unlocked task.
+    public var dayPart: String?
     public var subtasks: ShellWidgetSubtasks?
 
-    public init(id: String, title: String? = nil, time: String? = nil, date: String? = nil, due: String? = nil, project: String? = nil, priority: Int, overdue: Bool, deadline: String? = nil, subtasks: ShellWidgetSubtasks? = nil) {
+    public init(id: String, title: String? = nil, time: String? = nil, date: String? = nil, due: String? = nil, project: String? = nil, priority: Int, overdue: Bool, deadline: String? = nil, dayPart: String? = nil, subtasks: ShellWidgetSubtasks? = nil) {
         self.id = id
         self.title = title
         self.time = time
@@ -41,6 +43,7 @@ public struct ShellWidgetTodayRow: Codable, Equatable, Sendable, ContractValidat
         self.priority = priority
         self.overdue = overdue
         self.deadline = deadline
+        self.dayPart = dayPart
         self.subtasks = subtasks
     }
 
@@ -63,11 +66,13 @@ public struct ShellWidgetUpcomingRow: Codable, Equatable, Sendable, ContractVali
     public var project: String?
     public var priority: Int
     public var deadline: String?
+    /// Explicit part of the day on an unlocked task.
+    public var dayPart: String?
     public var subtasks: ShellWidgetSubtasks?
     /// A projected date of a repeating task (Show repeating occurrences, series-occurrences D4; upcoming-widget-options D2): read-only, drawn without a completion circle, after the day's tasks and outside `count`. `id` is the series' task, `due` the projected date.
     public var projected: Bool?
 
-    public init(id: String, title: String? = nil, date: String, time: String? = nil, due: String? = nil, project: String? = nil, priority: Int, deadline: String? = nil, subtasks: ShellWidgetSubtasks? = nil, projected: Bool? = nil) {
+    public init(id: String, title: String? = nil, date: String, time: String? = nil, due: String? = nil, project: String? = nil, priority: Int, deadline: String? = nil, dayPart: String? = nil, subtasks: ShellWidgetSubtasks? = nil, projected: Bool? = nil) {
         self.id = id
         self.title = title
         self.date = date
@@ -76,6 +81,7 @@ public struct ShellWidgetUpcomingRow: Codable, Equatable, Sendable, ContractVali
         self.project = project
         self.priority = priority
         self.deadline = deadline
+        self.dayPart = dayPart
         self.subtasks = subtasks
         self.projected = projected
     }
@@ -89,6 +95,7 @@ public struct ShellWidgetUpcomingRow: Codable, Equatable, Sendable, ContractVali
         case project
         case priority
         case deadline
+        case dayPart
         case subtasks
         case projected
     }
@@ -103,6 +110,7 @@ public struct ShellWidgetUpcomingRow: Codable, Equatable, Sendable, ContractVali
         project = try values.decodeIfPresent(String.self, forKey: .project)
         priority = try values.decode(Int.self, forKey: .priority)
         deadline = try values.decodeIfPresent(String.self, forKey: .deadline)
+        dayPart = try values.decodeIfPresent(String.self, forKey: .dayPart)
         subtasks = try values.decodeIfPresent(ShellWidgetSubtasks.self, forKey: .subtasks)
         projected = (try? values.decodeIfPresent(Bool.self, forKey: .projected)) == true ? true : nil
     }
@@ -125,13 +133,16 @@ public struct ShellWidgetInboxRow: Codable, Equatable, Sendable, ContractValidat
     public var title: String?
     public var priority: Int
     public var deadline: String?
+    /// Explicit part of the day on an unlocked task.
+    public var dayPart: String?
     public var subtasks: ShellWidgetSubtasks?
 
-    public init(id: String, title: String? = nil, priority: Int, deadline: String? = nil, subtasks: ShellWidgetSubtasks? = nil) {
+    public init(id: String, title: String? = nil, priority: Int, deadline: String? = nil, dayPart: String? = nil, subtasks: ShellWidgetSubtasks? = nil) {
         self.id = id
         self.title = title
         self.priority = priority
         self.deadline = deadline
+        self.dayPart = dayPart
         self.subtasks = subtasks
     }
 
@@ -152,15 +163,18 @@ public struct ShellWidgetProjectRow: Codable, Equatable, Sendable, ContractValid
     public var time: String?
     public var priority: Int
     public var deadline: String?
+    /// Explicit part of the day on an unlocked task.
+    public var dayPart: String?
     public var subtasks: ShellWidgetSubtasks?
 
-    public init(id: String, title: String? = nil, due: String? = nil, time: String? = nil, priority: Int, deadline: String? = nil, subtasks: ShellWidgetSubtasks? = nil) {
+    public init(id: String, title: String? = nil, due: String? = nil, time: String? = nil, priority: Int, deadline: String? = nil, dayPart: String? = nil, subtasks: ShellWidgetSubtasks? = nil) {
         self.id = id
         self.title = title
         self.due = due
         self.time = time
         self.priority = priority
         self.deadline = deadline
+        self.dayPart = dayPart
         self.subtasks = subtasks
     }
 
@@ -524,10 +538,12 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
     public var deadlineDates: Bool?
     public var badge: ShellWidgetBadge?
     public var workspaces: [ShellWidgetWorkspace]?
+    /// Offer Morning and Afternoon in the Wear task composer.
+    public var wearDayParts: Bool?
     /// The web app accepts explicit workspace and project identifiers on background quick add.
     public var wearQuickAddDestination: Bool?
 
-    public init(updatedAt: Int, locked: Bool, count: Int, overdue: Int, tasks: [ShellWidgetTodayRow], actions: [ShellWidgetAction]? = nil, today: String? = nil, dayStart: Int? = nil, completed: ShellWidgetCompleted? = nil, upcoming: ShellWidgetUpcoming? = nil, calendar: ShellWidgetCalendar? = nil, inbox: ShellWidgetInbox? = nil, projects: [ShellWidgetProject]? = nil, views: [ShellWidgetProject]? = nil, habits: [ShellWidgetHabit]? = nil, deadlineDates: Bool? = nil, badge: ShellWidgetBadge? = nil, workspaces: [ShellWidgetWorkspace]? = nil, wearQuickAddDestination: Bool? = nil) {
+    public init(updatedAt: Int, locked: Bool, count: Int, overdue: Int, tasks: [ShellWidgetTodayRow], actions: [ShellWidgetAction]? = nil, today: String? = nil, dayStart: Int? = nil, completed: ShellWidgetCompleted? = nil, upcoming: ShellWidgetUpcoming? = nil, calendar: ShellWidgetCalendar? = nil, inbox: ShellWidgetInbox? = nil, projects: [ShellWidgetProject]? = nil, views: [ShellWidgetProject]? = nil, habits: [ShellWidgetHabit]? = nil, deadlineDates: Bool? = nil, badge: ShellWidgetBadge? = nil, workspaces: [ShellWidgetWorkspace]? = nil, wearDayParts: Bool? = nil, wearQuickAddDestination: Bool? = nil) {
         self.updatedAt = updatedAt
         self.locked = locked
         self.count = count
@@ -546,6 +562,7 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         self.deadlineDates = deadlineDates
         self.badge = badge
         self.workspaces = workspaces
+        self.wearDayParts = wearDayParts
         self.wearQuickAddDestination = wearQuickAddDestination
     }
 
@@ -568,6 +585,7 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         case deadlineDates
         case badge
         case workspaces
+        case wearDayParts
         case wearQuickAddDestination
     }
 
@@ -591,6 +609,7 @@ public struct ShellWidgetData: Codable, Equatable, Sendable, ContractValidating 
         deadlineDates = (try? values.decodeIfPresent(Bool.self, forKey: .deadlineDates)) == true ? true : nil
         badge = try values.decodeIfPresent(ShellWidgetBadge.self, forKey: .badge)
         workspaces = try values.decodeIfPresent([ShellWidgetWorkspace].self, forKey: .workspaces)
+        wearDayParts = try values.decodeIfPresent(Bool.self, forKey: .wearDayParts)
         wearQuickAddDestination = try values.decodeIfPresent(Bool.self, forKey: .wearQuickAddDestination)
     }
 

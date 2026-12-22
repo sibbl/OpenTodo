@@ -146,3 +146,47 @@ it('uses the receipt day for a legacy habit tap that carried no date', async () 
   const record = (await db.tasks.toArray()).find((task) => task.series_id === habit!.id && task.completed_at != null)
   expect(record?.due?.date).toBe(date)
 })
+
+it('keeps the selected calendar day and minute on delayed Wear captures', async () => {
+  const { parse } = await import('./nlp/parse')
+  for (const language of ['en', 'de'] as const) {
+    const ctx = { today: '2026-12-24', now: '13:00', languages: [language], projects: [] }
+    expect(parse('2026-12-22 00:00 Coffee 14:30', ctx).due).toEqual({ date: '2026-12-22', time: '00:00' })
+    expect(parse('2026-12-23 14:35 Coffee p2', ctx).title).toBe('Coffee')
+  }
+})
+
+it('changes just the due time, ignores a replay and clears the time without clearing the day', async () => {
+  const date = '2026-12-22'
+  const id = await createTask({ title: 'Coffee', due: { date, time: '09:00' }, priority: 2 })
+  await db.outbox.clear()
+  const edit = { kind: 'edit', id, title: 'Stale', priority: 4, fields: ['due'], dueDate: date, dueTime: '00:00' }
+  phone(edit)
+  await applyPendingWearAction(() => false)
+  expect(await db.tasks.get(id)).toMatchObject({ title: 'Coffee', priority: 2, due: { date, time: '00:00' } })
+  expect((await db.outbox.toArray()).map(o => o.field)).toEqual(['due'])
+  phone({ ...edit, dueTime: null }, next)
+  await applyPendingWearAction(() => false)
+  phone(edit)
+  await applyPendingWearAction(() => false)
+  expect((await db.tasks.get(id))?.due).toEqual({ date })
+})
+
+it('creates a flexible morning once, then switches between the evening and an exact time', async () => {
+  const date = '2026-12-23'
+  const id = 'a6dbeeb7-ea74-40c8-8da5-79f998dcc137'
+  const add = { kind: 'add', id, text: 'Coffee', dueDate: date, dayPart: 'morning' }
+  phone(add)
+  expect(await applyPendingWearAction(() => false)).toEqual({ id: request, status: 'applied' })
+  expect(await db.tasks.get(id)).toMatchObject({ title: 'Coffee', due: { date }, day_part: 'morning' })
+  const edit = { kind: 'edit', id, dueDate: date, fields: ['due'] }
+  phone({ ...edit, dayPart: 'evening' }, next)
+  await applyPendingWearAction(() => false)
+  expect(await db.tasks.get(id)).toMatchObject({ evening: true, day_part: null })
+  phone({ ...edit, dayPart: null, dueTime: '14:35' }, 'f6ccec46-d0da-4c7a-844e-cea574647cb4')
+  await applyPendingWearAction(() => false)
+  phone(add)
+  await applyPendingWearAction(() => false)
+  expect(await db.tasks.count()).toBe(1)
+  expect(await db.tasks.get(id)).toMatchObject({ evening: false, day_part: null, due: { date, time: '14:35' } })
+})

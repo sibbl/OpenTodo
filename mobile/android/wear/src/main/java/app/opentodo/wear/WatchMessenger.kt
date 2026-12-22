@@ -90,10 +90,10 @@ object WatchMessenger {
         send(context, WearSnapshot.encodeEditAction(edit))
     }
 
-    fun sendAdd(context: Context, text: String, workspaceId: String?, projectId: String?) {
+    fun sendAdd(context: Context, text: String, workspaceId: String?, projectId: String?, dayPart: String?, dueDate: String?) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        send(context, WearSnapshot.encodeAddAction(trimmed, UUID.randomUUID().toString(), workspaceId, projectId))
+        send(context, WearSnapshot.encodeAddAction(trimmed, UUID.randomUUID().toString(), workspaceId, projectId, dayPart, dueDate))
     }
 
     fun sendHabitToggle(context: Context, habitId: String, nextChecked: Boolean) {
@@ -101,7 +101,7 @@ object WatchMessenger {
         val habit = snapshot.habits.find { it.id == habitId } ?: return
         if (!snapshot.canCheckHabits) return
         WearStore.markHabitToggled(context, habitId, nextChecked)
-        send(context, WearSnapshot.encodeHabitAction(habitId, nextChecked, snapshot.habitDate(),
+        send(context, WearSnapshot.encodeHabitAction(habitId, nextChecked, snapshot.logicalToday(),
             habit.goal?.let { if (nextChecked) it else 0.0 }))
     }
 

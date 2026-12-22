@@ -26,7 +26,10 @@ object WearProtocol {
             val labelIds: List<String> = emptyList(),
             val changedFields: Set<String>? = null,
         ) : Action
-        data class Add(val text: String, val id: String, val workspaceId: String? = null, val projectId: String? = null) : Action
+        data class Add(
+            val text: String, val id: String, val workspaceId: String? = null,
+            val projectId: String? = null, val hasDayPart: Boolean = false,
+        ) : Action
         data class Habit(val habitId: String, val checked: Boolean? = null, val date: String? = null, val amount: Double? = null) : Action
         data object Refresh : Action
     }
@@ -82,7 +85,7 @@ object WearProtocol {
                 val text = o.optString("text").trim().take(QuickAddNotification.MAX_TEXT)
                 if (text.isEmpty()) return null
                 val id = o.optString("id").trim().take(128).ifEmpty { java.util.UUID.randomUUID().toString() }
-                Action.Add(text, id, optNullableText(o, "workspaceId", 200), optNullableText(o, "projectId", 200))
+                Action.Add(text, id, optNullableText(o, "workspaceId", 200), optNullableText(o, "projectId", 200), !o.isNull("dayPart"))
             }
             "habit" -> {
                 val id = o.optString("id").trim().take(200)

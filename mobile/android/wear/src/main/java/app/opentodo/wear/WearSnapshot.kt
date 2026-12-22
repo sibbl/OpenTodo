@@ -29,9 +29,10 @@ data class WearSnapshot(
     val labels: List<LabelItem> = emptyList(),
     val priorityNames: List<String> = listOf("", "", "", ""),
     val dayStart: Int = 0,
+    val dayParts: Boolean = false,
     val canChooseAddDestination: Boolean = false,
 ) {
-    fun habitDate(now: java.time.LocalDateTime = java.time.LocalDateTime.now()): String =
+    fun logicalToday(now: java.time.LocalDateTime = java.time.LocalDateTime.now()): String =
         now.minusMinutes(dayStart.toLong()).toLocalDate().toString()
 
     data class TaskRow(
@@ -45,6 +46,7 @@ data class WearSnapshot(
         val projectId: String? = null,
         val workspaceId: String? = null,
         val labels: List<String> = emptyList(),
+        val dayPart: String? = null,
     ) {
         fun toJsonObject(): JSONObject = JSONObject().apply {
             put("id", id)
@@ -53,6 +55,7 @@ data class WearSnapshot(
             put("priority", priority)
             if (date != null) put("date", date)
             if (time != null) put("time", time)
+            if (dayPart != null) put("dayPart", dayPart)
             if (project != null) put("project", project)
             if (projectId != null) put("projectId", projectId)
             if (workspaceId != null) put("workspaceId", workspaceId)
@@ -85,9 +88,11 @@ data class WearSnapshot(
         val workspaceId: String?,
         val labelIds: List<String>,
         val changedFields: Set<String>? = null,
+        val dayPart: String? = null,
     ) {
         fun applyTo(row: TaskRow, today: String?): TaskRow = row.copy(
             title = title,
+            dayPart = dayPart,
             date = dueDate,
             time = if (dueDate != null) dueTime else null,
             overdue = dueDate != null && today != null && dueDate < today,
@@ -102,6 +107,7 @@ data class WearSnapshot(
             put("taskId", taskId)
             put("title", title)
             if (dueDate != null) put("dueDate", dueDate) else put("dueDate", JSONObject.NULL)
+            if (dayPart != null) put("dayPart", dayPart)
             if (dueTime != null) put("dueTime", dueTime) else put("dueTime", JSONObject.NULL)
             put("priority", priority.coerceIn(1, 4))
             if (projectId != null) put("projectId", projectId) else put("projectId", JSONObject.NULL)
@@ -559,6 +565,7 @@ data class WearSnapshot(
                 canComplete = !locked && "complete" in actionSet,
                 // The phone applies dated habit actions via REST when the web app publishes habit rows.
                 canCheckHabits = !locked && rawHabits != null,
+                dayParts = !locked && o.optBoolean("wearDayParts"),
                 canChooseAddDestination = !locked && o.optBoolean("wearQuickAddDestination", false),
                 dayStart = o.optInt("dayStart", 0).takeIf { it in 0 until 24 * 60 } ?: 0,
                 tasks = tasks,
@@ -618,6 +625,7 @@ data class WearSnapshot(
                 priority = r.optInt("priority", 4).coerceIn(1, 4),
                 date = (text(r, "date", 10) ?: text(r, "due", 10))?.takeIf { DATE.matches(it) },
                 time = text(r, "time", 20),
+                dayPart = text(r, "dayPart", 12),
                 project = text(r, "project", 80) ?: defaultProjectName,
                 projectId = text(r, "projectId", 100) ?: defaultProjectId,
                 workspaceId = text(r, "workspaceId", 100) ?: defaultWorkspaceId,
@@ -664,6 +672,7 @@ data class WearSnapshot(
                 title = title,
                 dueDate = text(o, "dueDate", 10)?.takeIf { DATE.matches(it) },
                 dueTime = text(o, "dueTime", 20),
+                dayPart = text(o, "dayPart", 12),
                 priority = o.optInt("priority", 4).coerceIn(1, 4),
                 projectId = text(o, "projectId", 100),
                 projectName = text(o, "projectName", 80),
@@ -700,13 +709,20 @@ data class WearSnapshot(
             priority: Int = 4,
             projectName: String? = null,
             labels: List<String> = emptyList(),
+            time: java.time.LocalTime? = null,
+            today: String? = null,
         ): String {
             val parts = ArrayList<String>(4 + labels.size)
             val clean = title.trim()
             if (clean.isEmpty()) return ""
-            parts += clean
             val due = dueToken?.trim().orEmpty()
-            if (due.isNotEmpty()) parts += due
+            // The first date and time win in Quick Add, even if the spoken title contains another.
+            if (time != null) {
+                val date = resolveDateToken(due.ifEmpty { "today" }, today) ?: return ""
+                parts += "$date ${time.withSecond(0).withNano(0)}"
+            }
+            parts += clean
+            if (due.isNotEmpty() && time == null) parts += due
             if (priority in 1..3) parts += "p$priority"
             val proj = projectName?.trim().orEmpty()
             if (proj.isNotEmpty()) {
@@ -717,7 +733,7 @@ data class WearSnapshot(
                 if (lbl.isEmpty()) continue
                 parts += if (lbl.any { it.isWhitespace() }) "@\"${lbl.replace("\"", "")}\"" else "@$lbl"
             }
-            return parts.joinToString(" ").take(500)
+            return parts.joinToString(" ").take(500).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
         }
 
         fun encodeCompleteAction(taskId: String, date: String?): String = JSONObject().apply {
@@ -733,6 +749,7 @@ data class WearSnapshot(
 
         fun encodeEditAction(edit: TaskEdit): String = JSONObject().apply {
             put("kind", "edit")
+            put("dayPart", edit.dayPart ?: JSONObject.NULL)
             if (edit.changedFields != null) put("fields", JSONArray(edit.changedFields.toList()))
             put("id", edit.taskId)
             put("title", edit.title.trim().take(200))
@@ -744,7 +761,14 @@ data class WearSnapshot(
             put("labels", JSONArray(edit.labelIds))
         }.toString()
 
-        fun encodeAddAction(text: String, id: String, workspaceId: String?, projectId: String?): String = JSONObject().apply {
+        fun encodeAddAction(
+            text: String, id: String, workspaceId: String?, projectId: String?,
+            dayPart: String? = null, dueDate: String? = null,
+        ): String = JSONObject().apply {
+            if (dayPart != null) {
+                put("dayPart", dayPart)
+                put("dueDate", dueDate)
+            }
             if (workspaceId != null) put("workspaceId", workspaceId)
             if (projectId != null) put("projectId", projectId)
             put("kind", "add")

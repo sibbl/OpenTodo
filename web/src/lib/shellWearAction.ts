@@ -1,4 +1,5 @@
 import { logicalToday } from './dates'
+import { dayPartFields } from './dayParts'
 import { db, getMeta, localEpoch, setMeta } from './db'
 import { loadRichText } from './docfields'
 import { encryptionSnapshot } from './e2ee'
@@ -17,7 +18,7 @@ const receiptsKey = 'wear-action-receipts'
 const receiptLimit = 128
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
-type TaskEdit = Partial<Pick<Task, 'title' | 'priority' | 'due' | 'project_id' | 'workspace_id' | 'labels'>>
+type TaskEdit = Partial<Pick<Task, 'title' | 'priority' | 'due' | 'project_id' | 'workspace_id' | 'labels' | 'day_part' | 'evening'>>
 
 function object(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
@@ -55,6 +56,11 @@ function taskEdit(a: Record<string, unknown>): TaskEdit | null {
     if (fields.due === null) edit.due = null
     else if (!due || !day(due.date) || (due.time != null && (typeof due.time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(due.time)))) return null
     else edit.due = { date: due.date, ...(typeof due.time === 'string' ? { time: due.time } : {}) }
+  }
+  if (selected.has('due') && 'dayPart' in a) {
+    const part = a.dayPart
+    if (part !== null && (part !== 'morning' && part !== 'afternoon' && part !== 'evening' || !edit.due || edit.due.time)) return null
+    Object.assign(edit, dayPartFields(part))
   }
   if (selected.has('project_id')) {
     if (fields.project_id !== null && (typeof fields.project_id !== 'string' || !fields.project_id)) return null
@@ -144,6 +150,21 @@ export async function applyPendingWearAction(stopped: () => boolean): Promise<Sh
     return enc.enabled && !enc.unlocked
   }
   if (stopped() || localEpoch() !== epoch || locked()) return undefined
+  if (action.kind === 'add') {
+    const { dayPart: part, dueDate: date, text, id: task } = action
+    if (!day(date) || (part !== 'morning' && part !== 'afternoon' && part !== 'evening') ||
+        typeof text !== 'string' || !text.trim() || text.length > 500 || typeof task !== 'string' || !uuid.test(task)) {
+      return { id, status: 'rejected' }
+    }
+    const { applyNotificationAdd } = await import('./shellQuickAdd')
+    if (stopped() || localEpoch() !== epoch || locked()) return undefined
+    const saved = await applyNotificationAdd(text, task, new Date(), {
+      workspace: typeof action.workspaceId === 'string' ? action.workspaceId : undefined,
+      project: typeof action.projectId === 'string' ? action.projectId : undefined,
+      schedule: { date, part },
+    })
+    return { id, status: saved ? 'applied' : 'rejected' }
+  }
   // Project moves may copy a note document. Warm async dependencies before
   // starting the transaction that commits both the outbox and the receipt.
   await getDeviceId()

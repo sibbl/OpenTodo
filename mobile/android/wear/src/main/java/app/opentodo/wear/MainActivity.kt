@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -170,8 +171,8 @@ class MainActivity : ComponentActivity() {
                             composerTitle = ""
                             editingTask = null
                         },
-                        onCreate = { composedLine, workspaceId, projectId ->
-                            WatchMessenger.sendAdd(this, composedLine, workspaceId, projectId)
+                        onCreate = { composedLine, workspaceId, projectId, part, date ->
+                            WatchMessenger.sendAdd(this, composedLine, workspaceId, projectId, part, date)
                             Toast.makeText(this, R.string.wear_added, Toast.LENGTH_SHORT).show()
                             composerOpen = false
                             composerTitle = ""
@@ -447,6 +448,16 @@ private fun WearExpressiveApp(
 }
 
 @Composable
+private fun rememberWearScheduleDisplay(): WearScheduleDisplay {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val use24Hour = DateFormat.is24HourFormat(context)
+    return remember(context, locale, use24Hour) {
+        WearScheduleDisplay(DateFormat.getDateFormat(context), DateFormat.getTimeFormat(context))
+    }
+}
+
+@Composable
 private fun TaskListScreen(
     listKey: String,
     title: String,
@@ -462,6 +473,7 @@ private fun TaskListScreen(
     onRefresh: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scheduleDisplay = rememberWearScheduleDisplay()
     val view = LocalView.current
     val listState = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
@@ -619,6 +631,7 @@ private fun TaskListScreen(
                     itemsIndexed(tasks, key = { _, item -> item.task.id }) { index, item ->
                         ExpressiveTaskCard(
                             task = item.task,
+                            scheduleDisplay = scheduleDisplay,
                             checked = item.checked,
                             canComplete = snapshot.canComplete,
                             modifier = Modifier
@@ -805,6 +818,7 @@ private fun HabitsScreen(
 @Composable
 private fun ExpressiveTaskCard(
     task: WearSnapshot.TaskRow,
+    scheduleDisplay: WearScheduleDisplay,
     checked: Boolean,
     canComplete: Boolean,
     modifier: Modifier,
@@ -895,9 +909,11 @@ private fun ExpressiveTaskCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val meta = buildList {
-                        if (task.overdue && !checked) add(task.date ?: stringResource(R.string.wear_overdue))
-                        else if (!task.date.isNullOrEmpty()) add(task.date)
-                        if (!task.time.isNullOrEmpty()) add(task.time)
+                        val date = scheduleDisplay.dateLabel(task.date)
+                        if (date != null) add(date)
+                        else if (task.overdue && !checked) add(stringResource(R.string.wear_overdue))
+                        scheduleDisplay.timeLabel(task.time)?.let { add(it) }
+                            ?: DayPart.parse(task.dayPart)?.let { add(stringResource(it.label)) }
                         if (!task.project.isNullOrEmpty()) add(task.project)
                     }
                     if (meta.isNotEmpty()) {
@@ -1045,11 +1061,11 @@ private fun ProgressRing(progress: Float, track: Color, active: Color) {
     }
 }
 
-private enum class ComposerSubmenu { NONE, DATE, PRIORITY, WORKSPACE, PROJECT, LABELS }
+private enum class ComposerSubmenu { NONE, DATE, TIME, PRIORITY, WORKSPACE, PROJECT, LABELS }
 
 /**
  * Shared Expressive Task Composer for both Create (`editingTask == null`) and Edit (`editingTask != null`):
- * Main screen shows Title + compact rows for Date, Priority, Workspace, Project, and Labels plus
+ * Main screen shows Title + compact rows for Date, Time, Priority, Workspace, Project, and Labels plus
  * the curved Save EdgeButton so minimal scrolling is needed; each row opens a dedicated submenu.
  */
 @Composable
@@ -1059,10 +1075,11 @@ private fun TaskComposerScreen(
     editingTask: WearSnapshot.TaskRow? = null,
     onEditTitle: () -> Unit,
     onCancel: () -> Unit,
-    onCreate: (String, String?, String?) -> Unit,
+    onCreate: (String, String?, String?, String?, String?) -> Unit,
     onSaveEdit: (WearSnapshot.TaskEdit) -> Unit,
 ) {
     val isEdit = editingTask != null
+    val scheduleDisplay = rememberWearScheduleDisplay()
     val view = LocalView.current
     val listState = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
@@ -1072,9 +1089,10 @@ private fun TaskComposerScreen(
     val allLabels = remember(snapshot) { snapshot?.labels.orEmpty() }
     val defaultWsId = remember(snapshot) { snapshot?.defaultWorkspaceId() }
 
-    val todayIso = remember(snapshot?.today) { WearSnapshot.resolveDateToken("today", snapshot?.today) }
-    val tomorrowIso = remember(snapshot?.today) { WearSnapshot.resolveDateToken("tomorrow", snapshot?.today) }
-    val nextWeekIso = remember(snapshot?.today) { WearSnapshot.resolveDateToken("next week", snapshot?.today) }
+    // Freeze the watch's current logical day for this draft. Cached snapshots can be days old.
+    val todayIso = remember(editingTask?.id) { snapshot?.logicalToday() ?: java.time.LocalDate.now().toString() }
+    val tomorrowIso = remember(todayIso) { WearSnapshot.resolveDateToken("tomorrow", todayIso) }
+    val nextWeekIso = remember(todayIso) { WearSnapshot.resolveDateToken("next week", todayIso) }
 
     val initialDueToken = remember(editingTask?.id, editingTask?.date, todayIso, tomorrowIso, nextWeekIso) {
         when (val d = editingTask?.date) {
@@ -1101,7 +1119,10 @@ private fun TaskComposerScreen(
     }
 
     var submenu by remember(editingTask?.id) { mutableStateOf(ComposerSubmenu.NONE) }
-    var dueToken by remember(editingTask?.id, initialDueToken) { mutableStateOf(initialDueToken) }
+    val initialDue = remember(editingTask, initialDueToken) { ComposerDue.from(initialDueToken, editingTask?.time, editingTask?.dayPart) }
+    var due by remember(editingTask?.id, initialDue) { mutableStateOf(initialDue) }
+    val dueToken = due.token
+    val timeText = due.part?.let { stringResource(it.label) } ?: scheduleDisplay.timeLabel(due.time?.toString())
     var priority by remember(editingTask?.id) { mutableIntStateOf(editingTask?.priority ?: 4) }
     var workspaceId by remember(editingTask?.id, initialWsId) { mutableStateOf(initialWsId) }
     var projectId by remember(editingTask?.id, initialProject) { mutableStateOf(initialProject?.id ?: editingTask?.projectId) }
@@ -1140,7 +1161,7 @@ private fun TaskComposerScreen(
         "today" -> todayLabel
         "tomorrow" -> tomorrowLabel
         "next week" -> nextWeekLabel
-        else -> token
+        else -> scheduleDisplay.dateLabel(token)
     }
 
     fun prioColor(p: Int): Color = when (p) {
@@ -1158,7 +1179,7 @@ private fun TaskComposerScreen(
             val standardTokens = setOf(null, "today", "tomorrow", "next week")
             val customToken = dueToken?.takeIf { it !in standardTokens }
             val dateChoices = buildList {
-                if (customToken != null) add(customToken to customToken)
+                if (customToken != null) dueDisplay(customToken)?.let { add(customToken to it) }
                 add(null to noDateLabel)
                 add("today" to todayLabel)
                 add("tomorrow" to tomorrowLabel)
@@ -1176,11 +1197,19 @@ private fun TaskComposerScreen(
                         modifier = Modifier.fillMaxWidth().transformedHeight(this, subSpec),
                         onClick = {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            dueToken = token
+                            due = due.withDate(token)
                             submenu = ComposerSubmenu.NONE
                         },
                     )
                 }
+            }
+            return
+        }
+
+        ComposerSubmenu.TIME -> {
+            ComposerTimePicker(due, scheduleDisplay, snapshot?.dayParts == true) {
+                due = it
+                submenu = ComposerSubmenu.NONE
             }
             return
         }
@@ -1309,10 +1338,10 @@ private fun TaskComposerScreen(
 
     val dueText = dueDisplay(dueToken)
     val isDefaultInbox = !isEdit && dueToken == null && priority == 4 && projectName == null && selectedLabelIds.isEmpty()
-    val summary = remember(dueText, priority, projectName, selectedLabelNames, inboxLabel, snapshot) {
+    val summary = remember(dueText, timeText, priority, projectName, selectedLabelNames, inboxLabel, snapshot) {
         buildList {
             if (projectName != null) add("#$projectName") else add(inboxLabel)
-            if (dueText != null) add(dueText)
+            if (dueText != null) add(listOfNotNull(dueText, timeText).joinToString(" "))
             if (priority in 1..3) add(prioShort(priority))
             if (selectedLabelNames.isNotEmpty()) add(selectedLabelNames.joinToString(" ") { "@$it" })
         }.joinToString(" · ")
@@ -1329,13 +1358,14 @@ private fun TaskComposerScreen(
                         if (title.isBlank()) {
                             onEditTitle()
                         } else if (editingTask != null) {
-                            val resolvedDate = WearSnapshot.resolveDateToken(dueToken, snapshot?.today)
+                            val resolvedDate = WearSnapshot.resolveDateToken(dueToken, todayIso)
                             onSaveEdit(
                                 WearSnapshot.TaskEdit(
                                     taskId = editingTask.id,
                                     title = title.trim(),
                                     dueDate = resolvedDate,
-                                    dueTime = if (resolvedDate != null) editingTask.time else null,
+                                    dueTime = due.time?.toString(),
+                                    dayPart = due.part?.wire,
                                     priority = priority,
                                     projectId = projectId,
                                     projectName = projectName,
@@ -1344,7 +1374,7 @@ private fun TaskComposerScreen(
                                     changedFields = buildSet {
                                         if (title.trim() != editingTask.title) add("title")
                                         if (priority != editingTask.priority) add("priority")
-                                        if (dueToken != initialDueToken) add("due")
+                                        if (due != initialDue) add("due")
                                         if (projectId != (initialProject?.id ?: editingTask.projectId) || workspaceId != initialWsId) {
                                             add("project_id")
                                             add("workspace_id")
@@ -1356,14 +1386,19 @@ private fun TaskComposerScreen(
                         } else {
                             val line = WearSnapshot.composeQuickAddText(
                                 title = title,
-                                dueToken = dueToken,
+                                dueToken = if (due.part == null) dueToken else null,
+                                time = due.time,
+                                today = todayIso,
                                 priority = priority,
                                 projectName = if (snapshot?.canChooseAddDestination == true) null else projectName,
                                 labels = selectedLabelNames,
                             )
                             if (line.isNotEmpty()) {
-                                if (snapshot?.canChooseAddDestination == true) onCreate(line, workspaceId, projectId)
-                                else onCreate(line, null, null)
+                                val destination = snapshot?.canChooseAddDestination == true
+                                onCreate(
+                                    line, workspaceId.takeIf { destination }, projectId.takeIf { destination },
+                                    due.part?.wire, WearSnapshot.resolveDateToken(dueToken, todayIso),
+                                )
                             }
                         }
                     },
@@ -1459,6 +1494,17 @@ private fun TaskComposerScreen(
                         transformation = SurfaceTransformation(spec),
                         modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                         onClick = { submenu = ComposerSubmenu.DATE },
+                    )
+                }
+
+                item(key = "row-time") {
+                    SubmenuTriggerRow(
+                        label = stringResource(R.string.wear_add_time),
+                        value = timeText ?: stringResource(R.string.wear_no_time),
+                        active = timeText != null,
+                        transformation = SurfaceTransformation(spec),
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        onClick = { submenu = ComposerSubmenu.TIME },
                     )
                 }
 
@@ -1579,7 +1625,7 @@ private fun SubmenuTriggerRow(
 }
 
 @Composable
-private fun ComposerPickerSubmenu(
+internal fun ComposerPickerSubmenu(
     header: String,
     doneLabel: String? = null,
     onBack: () -> Unit,
@@ -1660,7 +1706,7 @@ private fun SectionLabel(text: String, transformation: SurfaceTransformation, mo
 }
 
 @Composable
-private fun OptionChip(
+internal fun OptionChip(
     label: String,
     selected: Boolean,
     dotColor: Color? = null,

@@ -710,6 +710,8 @@ export interface ShellWidgetTodayRow {
   priority: number
   overdue: boolean
   deadline?: string
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   subtasks?: ShellWidgetSubtasks
 }
 
@@ -723,6 +725,8 @@ export interface ShellWidgetUpcomingRow {
   project?: string
   priority: number
   deadline?: string
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   subtasks?: ShellWidgetSubtasks
   /** A projected date of a repeating task (Show repeating occurrences, series-occurrences D4; upcoming-widget-options D2): read-only, drawn without a completion circle, after the day's tasks and outside `count`. `id` is the series' task, `due` the projected date. */
   projected?: true
@@ -734,6 +738,8 @@ export interface ShellWidgetInboxRow {
   title?: string
   priority: number
   deadline?: string
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   subtasks?: ShellWidgetSubtasks
 }
 
@@ -745,6 +751,8 @@ export interface ShellWidgetProjectRow {
   time?: string
   priority: number
   deadline?: string
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   subtasks?: ShellWidgetSubtasks
 }
 
@@ -863,6 +871,8 @@ export interface ShellWidgetData {
   deadlineDates?: true
   badge?: ShellWidgetBadge
   workspaces?: ShellWidgetWorkspace[]
+  /** Offer Morning and Afternoon in the Wear task composer. */
+  wearDayParts?: boolean
   /** The web app accepts explicit workspace and project identifiers on background quick add. */
   wearQuickAddDestination?: boolean
 }
@@ -888,7 +898,7 @@ export interface BridgeMethods {
 }
 
 /** The version of this contract (mobile/contract/VERSION), which a shell reports as `schema`. */
-export const CONTRACT_VERSION = 2
+export const CONTRACT_VERSION = 3
 
 /** The views of the version 2 channel: the arguments of a query or subscription and the data of its answer and pushes. */
 export interface ChannelViews {
@@ -1033,12 +1043,12 @@ export const SINCE = {
   ShellWidgetCalendarItem: 2,
   ShellWidgetInbox: 0,
   ShellWidgetProject: 0,
-  ShellWidgetHabitDayState: 1,
-  ShellWidgetHabitDay: 1,
-  ShellWidgetHabitState: 1,
-  ShellWidgetHabit: 1,
+  ShellWidgetHabitDayState: 3,
+  ShellWidgetHabitDay: 3,
+  ShellWidgetHabitState: 3,
+  ShellWidgetHabit: 3,
   ShellWidgetBadge: 0,
   ShellWidgetAction: 0,
   ShellWidgetData: 0,
-  ShellWidgetWorkspace: 1,
+  ShellWidgetWorkspace: 3,
 } as const

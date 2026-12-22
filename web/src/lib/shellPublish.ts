@@ -5,6 +5,7 @@
 // or as counts when the account is locked or the user signs out (the store empties).
 // Outside a shell nothing here runs.
 import { liveQuery, type Subscription } from 'dexie'
+import { dayPartOf, dayPartsOn } from './dayParts'
 import { badgeMode, onBadgeModeChange, shellBadge } from './appBadge'
 import { calendarTasks } from './calendar'
 import { addDaysISO, currentDateTime, currentDayStart, localDueOf, logicalToday, viewedTask, viewerZone } from './dates'
@@ -26,7 +27,6 @@ import { planSeries } from './plan'
 import { UPCOMING_PROJECTION_DAYS, upcomingProjections } from './projectionSwitches'
 import { othersTasksShown, upcomingStartsWithToday } from './userPrefs'
 import { reminderSoundOn } from './reminderSoundPref'
-import { dayPartsOn } from './dayParts'
 import { orderRank } from './viewOrder'
 import { heldAway, inQuietProject, type ProjectLink } from './reminderWatcher'
 import { nextFireAt } from './repeatReminder'
@@ -133,7 +133,9 @@ const NO_PROGRESS: ReadonlyMap<string, Progress> = new Map()
  */
 function widgetDetails(task: Task, progress: ReadonlyMap<string, Progress>): ShellWidgetDetails {
   const sub = progress.get(task.id)
+  const dayPart = dayPartOf(task)
   return {
+    ...(dayPart ? { dayPart } : {}),
     ...(task.deadline ? { deadline: task.deadline } : {}),
     ...(sub && sub.total > 0 ? { subtasks: { done: sub.done, total: sub.total } } : {}),
   }
@@ -712,6 +714,7 @@ async function publishToday(now = Date.now()): Promise<void> {
     // The logical day (Settings → Date and time, a day that starts after midnight), so the widgets' "today" is the app's.
     today,
     dayStart: currentDayStart(),
+    ...(!locked && dayPartsOn(prefs) ? { wearDayParts: true } : {}),
     completed: shellCompleted(tasks, projects, memberships, me, today, locked),
     upcoming: shellUpcoming(open, today, locked, me, projects, progress, upcomingOptions(tasks, open, projects, prefs, today)),
     calendar: shellCalendar(open, projects, today, locked, weekStart, dayView, widgetCompleted(tasks, projects)),

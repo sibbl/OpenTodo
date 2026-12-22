@@ -16,7 +16,9 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "app.opentodo.wear"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     buildToolsVersion = "36.0.0"
 
     defaultConfig {

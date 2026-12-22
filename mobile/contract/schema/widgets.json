@@ -51,6 +51,10 @@
         "deadline": {
           "type": "string"
         },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
+        },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
         }
@@ -92,6 +96,10 @@
         "deadline": {
           "type": "string"
         },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
+        },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
         },
@@ -124,6 +132,10 @@
         },
         "deadline": {
           "type": "string"
+        },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
         },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
@@ -158,6 +170,10 @@
         },
         "deadline": {
           "type": "string"
+        },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
         },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
@@ -372,7 +388,7 @@
         "pending",
         "upcoming"
       ],
-      "x-since": 1
+      "x-since": 3
     },
     "ShellWidgetHabitDay": {
       "description": "One day cell of a Habit widget's 28-day history.",
@@ -391,7 +407,7 @@
         "state"
       ],
       "additionalProperties": false,
-      "x-since": 1
+      "x-since": 3
     },
     "ShellWidgetHabitState": {
       "description": "Where a habit's current occurrence stands today.",
@@ -401,7 +417,7 @@
         "due",
         "later"
       ],
-      "x-since": 1
+      "x-since": 3
     },
     "ShellWidgetHabit": {
       "description": "One habit for the Habit widget (android-habit-widget D1). Locked: id, checked and streak only, no title, unit or days.",
@@ -467,7 +483,7 @@
         "streak"
       ],
       "additionalProperties": false,
-      "x-since": 1
+      "x-since": 3
     },
     "ShellWidgetBadge": {
       "description": "The app icon badge (ios-app-icon-badge D1): the count of each of the next 7 days for this device's Count setting; no counts clears the badge.",
@@ -583,6 +599,10 @@
           },
           "maxItems": 50
         },
+        "wearDayParts": {
+          "type": "boolean",
+          "description": "Offer Morning and Afternoon in the Wear task composer."
+        },
         "wearQuickAddDestination": {
           "type": "boolean",
           "description": "The web app accepts explicit workspace and project identifiers on background quick add."
@@ -617,7 +637,7 @@
         "id"
       ],
       "additionalProperties": false,
-      "x-since": 1
+      "x-since": 3
     }
   },
   "x-methods": {

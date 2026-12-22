@@ -5,6 +5,7 @@
 // (D3). A reply comes back as `/?add=<text>` in a background run, saved here as a
 // task through createTask with quick-add parsing (D4).
 import { db } from './db'
+import { dayPartFields, type DayPart } from './dayParts'
 import { readWorkspaceState, workspaceIdFor } from './workspaces'
 import { encryptionSnapshot, isEnabled } from './e2ee'
 import { resettable } from './moduleState'
@@ -49,12 +50,16 @@ export function syncQuickAddReply(): void {
  * The shell's `id` becomes the task's id: a run WorkManager repeats finds that task and
  * creates nothing more. Answers the id of the task that exists, or null.
  */
-export async function applyNotificationAdd(text: string, id?: string, now = new Date(), destination: { workspace?: string; project?: string } = {}): Promise<string | null> {
+export async function applyNotificationAdd(text: string, id?: string, now = new Date(), destination: { workspace?: string; project?: string; schedule?: { date: string; part: DayPart } } = {}): Promise<string | null> {
   const line = text.trim()
   if (!line || (await isEnabled()) || !(await currentUserId())) return null
   const given = id && UUID.test(id) ? id : undefined
   if (given && (await db.tasks.get(given))) return given
   const input: NewTaskInput = await (await import('./lineInput')).lineInput(line, { newLabels: false })
+  if (destination.schedule) {
+    input.due = { date: destination.schedule.date }
+    Object.assign(input, dayPartFields(destination.schedule.part))
+  }
   if (destination.project) {
     const project = await db.projects.get(destination.project)
     if (!project || project.archived || project.deleted_at) return null

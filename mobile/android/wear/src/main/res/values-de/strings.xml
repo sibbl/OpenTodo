@@ -57,4 +57,11 @@
     <string name="wear_edit_task">Bearbeiten</string>
     <string name="wear_save">Speichern</string>
     <string name="wear_saved">Gespeichert</string>
+    <string name="wear_add_time">Uhrzeit</string>
+    <string name="wear_no_time">Keine Uhrzeit</string>
+    <string name="wear_custom_time">Andere Uhrzeit</string>
+    <string name="wear_edit_times">Vorgaben ändern</string>
+    <string name="wear_morning">Vormittag</string>
+    <string name="wear_afternoon">Nachmittag</string>
+    <string name="wear_evening">Abend</string>
 </resources>

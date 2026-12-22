@@ -2209,6 +2209,9 @@ export const DEFS: Record<string, Node> = {
       "deadline": {
         "type": "string"
       },
+      "dayPart": {
+        "type": "string"
+      },
       "subtasks": {
         "$ref": "#/$defs/ShellWidgetSubtasks"
       }
@@ -2249,6 +2252,9 @@ export const DEFS: Record<string, Node> = {
       "deadline": {
         "type": "string"
       },
+      "dayPart": {
+        "type": "string"
+      },
       "subtasks": {
         "$ref": "#/$defs/ShellWidgetSubtasks"
       },
@@ -2278,6 +2284,9 @@ export const DEFS: Record<string, Node> = {
         "type": "integer"
       },
       "deadline": {
+        "type": "string"
+      },
+      "dayPart": {
         "type": "string"
       },
       "subtasks": {
@@ -2311,6 +2320,9 @@ export const DEFS: Record<string, Node> = {
         "type": "integer"
       },
       "deadline": {
+        "type": "string"
+      },
+      "dayPart": {
         "type": "string"
       },
       "subtasks": {
@@ -2516,7 +2528,7 @@ export const DEFS: Record<string, Node> = {
       "pending",
       "upcoming"
     ],
-    "x-since": 1
+    "x-since": 3
   },
   "ShellWidgetHabitDay": {
     "type": "object",
@@ -2534,7 +2546,7 @@ export const DEFS: Record<string, Node> = {
       "state"
     ],
     "additionalProperties": false,
-    "x-since": 1
+    "x-since": 3
   },
   "ShellWidgetHabitState": {
     "type": "string",
@@ -2543,7 +2555,7 @@ export const DEFS: Record<string, Node> = {
       "due",
       "later"
     ],
-    "x-since": 1
+    "x-since": 3
   },
   "ShellWidgetHabit": {
     "type": "object",
@@ -2608,7 +2620,7 @@ export const DEFS: Record<string, Node> = {
       "streak"
     ],
     "additionalProperties": false,
-    "x-since": 1
+    "x-since": 3
   },
   "ShellWidgetBadge": {
     "type": "object",
@@ -2717,6 +2729,9 @@ export const DEFS: Record<string, Node> = {
         },
         "maxItems": 50
       },
+      "wearDayParts": {
+        "type": "boolean"
+      },
       "wearQuickAddDestination": {
         "type": "boolean"
       }
@@ -2749,7 +2764,7 @@ export const DEFS: Record<string, Node> = {
       "id"
     ],
     "additionalProperties": false,
-    "x-since": 1
+    "x-since": 3
   }
 }
 

@@ -10,8 +10,8 @@ class WearSnapshotTest {
     @Test fun habitTapUsesCurrentLogicalDateEvenWhenTheCachedPublicationIsOld() {
         val snapshot = WearSnapshot.parse("""{"today":"2026-02-01","dayStart":240,"habits":[]}""")!!
         assertTrue(snapshot.canCheckHabits)
-        assertEquals("2026-03-04", snapshot.habitDate(java.time.LocalDateTime.parse("2026-03-05T03:59")))
-        assertEquals("2026-03-05", snapshot.habitDate(java.time.LocalDateTime.parse("2026-03-05T04:00")))
+        assertEquals("2026-03-04", snapshot.logicalToday(java.time.LocalDateTime.parse("2026-03-05T03:59")))
+        assertEquals("2026-03-05", snapshot.logicalToday(java.time.LocalDateTime.parse("2026-03-05T04:00")))
     }
 
     @Test fun parsesTasksAndHabitsAndAppliesOptimisticState() {
