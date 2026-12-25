@@ -13,7 +13,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateFormat
+import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import java.text.SimpleDateFormat
@@ -42,6 +44,7 @@ object WidgetStore {
         prefs.habitPending = HabitPending.toJson(habitPruned)
         // The web app republishes on every local change; the same content within the minute shown changes no pixel.
         if (pruned == pending && habitPruned == habitPending && sameWithinAMinute(before, json)) return
+        WearSync.pushSnapshot(context, json)
         redraw(context)
     }
 
@@ -60,11 +63,15 @@ object WidgetStore {
         prefs.widget = null
         prefs.widgetPending = null
         prefs.habitPending = null
+        prefs.takeWidgetQueue()
         prefs.clearCalendarOffsets()
         prefs.clearWidgetProjects()
         prefs.clearWidgetThemes()
+        prefs.clearWidgetQuickAdds()
+        prefs.clearWidgetViews()
         prefs.clearWidgetHabits()
         HiddenRun.clearHabits(context)
+        WearSync.clearSnapshot(context)
         redraw(context)
     }
 
@@ -92,15 +99,19 @@ object WidgetStore {
         if (inbox.isNotEmpty()) InboxWidget.draw(context, m, inbox)
         val project = m.getAppWidgetIds(ComponentName(context, ProjectWidget::class.java))
         if (project.isNotEmpty()) ProjectWidget.draw(context, m, project)
+        val view = m.getAppWidgetIds(ComponentName(context, ViewWidget::class.java))
+        if (view.isNotEmpty()) ViewWidget.draw(context, m, view)
         val calendar = m.getAppWidgetIds(ComponentName(context, CalendarWidget::class.java))
         if (calendar.isNotEmpty()) CalendarWidget.draw(context, m, calendar)
         val quickAdd = m.getAppWidgetIds(ComponentName(context, QuickAddWidget::class.java))
         if (quickAdd.isNotEmpty()) QuickAddWidget.draw(context, m, quickAdd)
         val habit = m.getAppWidgetIds(ComponentName(context, HabitWidget::class.java))
         if (habit.isNotEmpty()) HabitWidget.draw(context, m, habit)
+        val habitsList = m.getAppWidgetIds(ComponentName(context, HabitsListWidget::class.java))
+        if (habitsList.isNotEmpty()) HabitsListWidget.draw(context, m, habitsList)
         // Day headings, the calendar's ring, habit check-in state and the rows' deadline countdowns move at the start of the
         // app's next day (D7, widget-rows-like-app D2, android-habit-widget D4).
-        if (ids.isNotEmpty() || upcoming.isNotEmpty() || inbox.isNotEmpty() || project.isNotEmpty() || calendar.isNotEmpty() || habit.isNotEmpty()) CalendarWidget.scheduleNextDay(context)
+        if (ids.isNotEmpty() || upcoming.isNotEmpty() || inbox.isNotEmpty() || project.isNotEmpty() || calendar.isNotEmpty() || view.isNotEmpty() || habit.isNotEmpty() || habitsList.isNotEmpty()) CalendarWidget.scheduleNextDay(context)
     }
 
     /**
@@ -186,7 +197,8 @@ object WidgetStore {
         PendingIntent.getActivity(context, code, openIntent(context, path), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     fun openIntent(context: Context, path: String): Intent =
-        Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("opentodo-open:" + Uri.encode(path)))
+        Intent(context, if (QuickAddPanelActivity.accepts(path)) QuickAddPanelActivity::class.java else MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW).setData(Uri.parse("opentodo-open:" + Uri.encode(path)))
 }
 
 class TodayWidget : AppWidgetProvider() {
@@ -200,8 +212,9 @@ class TodayWidget : AppWidgetProvider() {
     companion object {
         fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val prefs = Prefs(context)
-            val model = WidgetModel.parse(prefs.widget)
-            val completed = CompletedModel.parse(prefs.widget)
+            val publication = prefs.widget
+            val model = WidgetModel.parse(publication)
+            val completed = CompletedModel.parse(publication)
             val pending = WidgetStore.pending(context)
             val message = when {
                 model == null -> context.getString(R.string.widget_open_app)
@@ -210,40 +223,42 @@ class TodayWidget : AppWidgetProvider() {
             }
             for (id in ids) {
                 val v = RemoteViews(context.packageName, R.layout.widget_today)
-                WidgetTheme.applyListContainer(v, prefs.widgetLook(id), R.id.widget_title, ring = true)
+                val look = prefs.widgetLook(id)
+                WidgetTheme.applyListContainer(v, look, R.id.widget_title, ring = true)
                 v.setOnClickPendingIntent(R.id.header, WidgetStore.open(context, "/today", 100))
                 v.setOnClickPendingIntent(R.id.add, WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
                 v.setOnClickPendingIntent(R.id.more, WidgetMenuActivity.pending(context, id, context.getString(R.string.widget_today), "/today"))
-                val open = model?.visibleCount(pending)
-                val updated = model?.let { context.getString(R.string.widget_updated, DateFormat.getTimeFormat(context).format(it.updatedAt)) } ?: ""
-                // widget-ring-dial D1: the ring needs today's done count; an older web app sends none.
-                val done = if (model != null && completed != null) WidgetRing.done(completed.today, model, pending) else null
-                if (open != null && done != null) {
-                    v.setViewVisibility(R.id.ring_box, View.VISIBLE)
-                    v.setImageViewBitmap(R.id.ring_track, WidgetRing.bitmap(context, 1f))
-                    v.setImageViewBitmap(R.id.ring, WidgetRing.bitmap(context, WidgetRing.fraction(done, open)))
-                    v.setTextViewText(R.id.ring_count, open.toString())
-                    v.setTextViewText(R.id.count, "")
-                    v.setTextViewText(R.id.updated, context.getString(R.string.widget_ring_done, done, done + open) + " · " + updated)
-                    v.setContentDescription(R.id.ring_box, context.getString(R.string.widget_ring_done, done, done + open))
-                } else {
-                    v.setViewVisibility(R.id.ring_box, View.GONE)
-                    v.setTextViewText(R.id.count, open?.toString() ?: "")
-                    v.setTextViewText(R.id.updated, updated)
-                }
+                val done = completed?.let { WidgetRing.done(it.today, model, pending) }
+                WidgetRing.header(context, v, model?.updatedAt, model?.visibleCount(pending), done)
                 v.setTextViewText(R.id.message, message)
-                // One adapter per widget: the data URI keeps the service intents apart.
-                val service = Intent(context, TodayListService::class.java)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                    .setData(Uri.parse("opentodo-widget:$id"))
-                @Suppress("DEPRECATION")
-                v.setRemoteAdapter(R.id.list, service)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    // A launcher can restore the header without replaying a separate list notification.
+                    // Send the rows from the same publication in the same update.
+                    val rows = TodayListFactory(context, id)
+                    rows.setData(model, pending, look)
+                    val items = RemoteViews.RemoteCollectionItems.Builder()
+                        .setHasStableIds(rows.hasStableIds())
+                        .setViewTypeCount(rows.viewTypeCount)
+                    for (i in 0 until rows.count) items.addItem(rows.getItemId(i), rows.getViewAt(i))
+                    v.setRemoteAdapter(R.id.list, items.build())
+                    // A detached ListView stops observing its adapter. Reapply its height so it
+                    // lays out the new rows even when the launcher reuses it at the same size.
+                    v.setViewLayoutHeight(R.id.list, ViewGroup.LayoutParams.MATCH_PARENT.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+                } else {
+                    val service = Intent(context, TodayListService::class.java)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                        .setData(Uri.parse("opentodo-widget:$id"))
+                    @Suppress("DEPRECATION")
+                    v.setRemoteAdapter(R.id.list, service)
+                }
                 v.setEmptyView(R.id.list, R.id.message)
                 v.setPendingIntentTemplate(R.id.list, WidgetAction.template(context))
                 manager.updateAppWidget(id, v)
             }
-            @Suppress("DEPRECATION")
-            manager.notifyAppWidgetViewDataChanged(ids, R.id.list)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                @Suppress("DEPRECATION")
+                manager.notifyAppWidgetViewDataChanged(ids, R.id.list)
+            }
         }
 
         /** The phone's own month-and-day pattern ("MMM d" in English, "d. MMM" in German). */
@@ -673,14 +688,13 @@ class TodayListService : RemoteViewsService() {
         TodayListFactory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
 }
 
-/** The list's lines from [WidgetModel.items]; its own class so the emulator test can draw it without a launcher. */
+/** The same Today rows for inline collections and the service on Android 11 and earlier. */
 internal class TodayListFactory(
     private val context: Context,
     private val widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
 ) : RemoteViewsService.RemoteViewsFactory {
     private var items: List<WidgetModel.Item> = emptyList()
     private var canComplete = false
-    private var monthDay = "MMM d"
     private var style = WidgetRows.Style(LocalDate.now(), false)
 
     override fun onCreate() {}
@@ -688,11 +702,13 @@ internal class TodayListFactory(
 
     override fun onDataSetChanged() {
         val prefs = Prefs(context)
-        val model = WidgetModel.parse(prefs.widget)
-        items = model?.items(WidgetStore.pending(context)) ?: emptyList()
+        setData(WidgetModel.parse(prefs.widget), WidgetStore.pending(context), prefs.widgetLook(widgetId))
+    }
+
+    fun setData(model: WidgetModel?, pending: Set<String>, look: WidgetLook) {
+        items = model?.items(pending) ?: emptyList()
         canComplete = model?.canComplete == true
-        monthDay = TodayWidget.monthDay()
-        style = WidgetRows.Style.of(model, prefs.widgetLook(widgetId))
+        style = WidgetRows.Style.of(model, look)
     }
 
     override fun getCount(): Int = items.size
@@ -703,7 +719,7 @@ internal class TodayListFactory(
     override fun getItemId(position: Int): Long = WidgetRows.itemId(items.getOrNull(position))
 
     override fun getViewAt(position: Int): RemoteViews = when (val item = items.getOrNull(position)) {
-        is WidgetModel.Item.Task -> WidgetRows.row(context, item.row, canComplete, item.row.date?.let { TodayWidget.shortDate(it, monthDay) }, null, style, "/today")
+        is WidgetModel.Item.Task -> WidgetRows.row(context, item.row, canComplete, item.row.date?.let { TodayWidget.shortDate(it, style.monthDay) }, null, style, "/today")
         is WidgetModel.Item.Heading -> WidgetRows.heading(context, context.getString(if (item.group == WidgetModel.Group.EARLIER) R.string.widget_earlier else R.string.widget_today), null, style.theme)
         is WidgetModel.Item.More -> WidgetRows.heading(context, context.getString(R.string.widget_more, item.count), WidgetAction.fillOpenToday(), style.theme)
         is WidgetModel.Item.Day, null -> WidgetRows.heading(context, "", null, style.theme)
@@ -715,6 +731,8 @@ sealed interface WidgetAction {
     data class Open(val path: String) : WidgetAction
     /** [date]: the Upcoming day the row was ticked under, null in Today (android-upcoming-calendar-widgets D3). */
     data class Complete(val taskId: String, val date: String? = null) : WidgetAction
+    /** Toggles today's check-in of a habit from [HabitsListWidget] (android-habit-widget). */
+    data class ToggleHabit(val habitId: String) : WidgetAction
 
     companion object {
         const val EXTRA_KIND = "kind"
@@ -725,16 +743,20 @@ sealed interface WidgetAction {
         const val KIND_OPEN_UPCOMING = "upcoming"
         const val KIND_OPEN_INBOX = "inbox"
         const val KIND_OPEN_PROJECT = "project"
+        const val KIND_OPEN_HABIT = "habit"
         const val KIND_COMPLETE = "complete"
+        const val KIND_HABIT_TOGGLE = "habit-toggle"
         private val DATE = Regex("""\d{4}-\d\d-\d\d""")
 
-        /** `open` opens the task over [list], or Today without one; `upcoming` and `inbox` open those lists, `project` the project [id]; `complete` needs a task; anything else is nothing. */
+        /** `open` opens the task over [list], or Today without one; `upcoming` and `inbox` open those lists, `project` the project [id], `habit` the habit [id]; `complete` needs a task; `habit-toggle` toggles today's check-in; anything else is nothing. */
         fun route(kind: String?, id: String?, date: String? = null, list: String? = null): WidgetAction? = when (kind) {
             KIND_OPEN -> Open(if (id.isNullOrEmpty()) "/today" else ReminderSchedule.taskPath(id, WidgetMenu.safePath(list)))
             KIND_OPEN_UPCOMING -> Open("/upcoming")
             KIND_OPEN_INBOX -> Open("/inbox")
             KIND_OPEN_PROJECT -> if (id.isNullOrEmpty()) null else Open(projectPath(id))
+            KIND_OPEN_HABIT -> if (id.isNullOrEmpty()) Open("/habits") else Open(HabitWidget.habitPath(id))
             KIND_COMPLETE -> if (id.isNullOrEmpty()) null else Complete(id, date?.takeIf { DATE.matches(it) })
+            KIND_HABIT_TOGGLE -> if (id.isNullOrEmpty()) null else ToggleHabit(id)
             else -> null
         }
 
@@ -753,6 +775,8 @@ sealed interface WidgetAction {
         fun fillOpenUpcoming(): Intent = Intent().putExtra(EXTRA_KIND, KIND_OPEN_UPCOMING)
         fun fillOpenInbox(): Intent = Intent().putExtra(EXTRA_KIND, KIND_OPEN_INBOX)
         fun fillOpenProject(projectId: String): Intent = Intent().putExtra(EXTRA_KIND, KIND_OPEN_PROJECT).putExtra(EXTRA_ID, projectId)
+        fun fillOpenHabit(habitId: String): Intent = Intent().putExtra(EXTRA_KIND, KIND_OPEN_HABIT).putExtra(EXTRA_ID, habitId)
+        fun fillToggleHabit(habitId: String): Intent = Intent().putExtra(EXTRA_KIND, KIND_HABIT_TOGGLE).putExtra(EXTRA_ID, habitId)
 
         /** The app's address of a project (android-project-widget D4), or of a saved view chosen in its place (widget-saved-view). */
         fun projectPath(projectId: String): String =
@@ -774,28 +798,54 @@ class WidgetActionActivity : Activity() {
         when (val action = WidgetAction.route(intent?.getStringExtra(WidgetAction.EXTRA_KIND), intent?.getStringExtra(WidgetAction.EXTRA_ID), intent?.getStringExtra(WidgetAction.EXTRA_DATE), intent?.getStringExtra(WidgetAction.EXTRA_LIST))) {
             is WidgetAction.Open -> startActivity(WidgetStore.openIntent(this, action.path))
             is WidgetAction.Complete -> WidgetStore.complete(this, action.taskId, action.date)
+            is WidgetAction.ToggleHabit -> WidgetStore.toggleHabit(this, action.habitId)
             null -> {}
         }
         finish()
     }
 }
 
-/** Android widgets hold no text field: the button opens quick add (`/?add=`). */
+/**
+ * Android widgets hold no text field: the button opens quick add (`/?add=`), optionally prefilled
+ * with a per-widget preset (workspace, project, labels, priority, due date, text; android-quick-add-presets).
+ */
 class QuickAddWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)
 
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        draw(context, manager, intArrayOf(appWidgetId))
+    }
+
     override fun onDeleted(context: Context, ids: IntArray) {
         val prefs = Prefs(context)
+        for (id in ids) prefs.setWidgetQuickAdd(id, null)
         for (id in ids) prefs.setWidgetTheme(id, WidgetTheme.SYSTEM)
     }
 
     companion object {
         fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val prefs = Prefs(context)
+            val model = WidgetModel.parse(prefs.widget)
+            val defaultTitle = context.getString(R.string.widget_quick_add_label)
+            val todayText = context.getString(R.string.widget_today)
+            val tomorrowText = context.getString(R.string.widget_tomorrow)
             for (id in ids) {
-                val v = RemoteViews(context.packageName, R.layout.widget_quick_add)
-                WidgetTheme.applyQuickAdd(v, R.id.quick_add, R.id.quick_add_icon, R.id.quick_add_label, null, prefs.widgetLook(id))
-                v.setOnClickPendingIntent(R.id.quick_add, WidgetStore.open(context, ReminderSchedule.QUICK_ADD_PATH, 200))
+                val preset = QuickAddPreset.parse(prefs.widgetQuickAdd(id))
+                val options = manager.getAppWidgetOptions(id)
+                val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+                val compact = minW in 1 until 100
+                val v = RemoteViews(context.packageName, if (compact) R.layout.widget_quick_add_compact else R.layout.widget_quick_add)
+                val title = preset?.displayTitle(model, defaultTitle) ?: defaultTitle
+                val path = preset?.path() ?: ReminderSchedule.QUICK_ADD_PATH
+                v.setTextViewText(R.id.quick_add_title, title)
+                WidgetTheme.applyQuickAdd(v, R.id.quick_add, R.id.quick_add_icon, R.id.quick_add_title, if (compact) null else R.id.quick_add_summary, prefs.widgetLook(id))
+                v.setContentDescription(R.id.quick_add, title)
+                if (!compact) {
+                    val summary = preset?.displaySummary(model, todayText, tomorrowText)
+                    v.setTextViewText(R.id.quick_add_summary, summary ?: "")
+                    v.setViewVisibility(R.id.quick_add_summary, if (summary == null) View.GONE else View.VISIBLE)
+                }
+                v.setOnClickPendingIntent(R.id.quick_add, WidgetStore.open(context, path, 2000 + id))
                 manager.updateAppWidget(id, v)
             }
         }

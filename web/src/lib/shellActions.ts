@@ -22,7 +22,7 @@ import { pauseSession, resumeSession } from './focus/session'
 import { dismissReminder, snoozeReminder } from './reminders'
 import { resettable } from './moduleState'
 import type { Span } from './nlp'
-import { has } from './shell'
+import { has, type ShellWearResult } from './shell'
 import type { HabitUrlEntry } from './shellWidgetHabit'
 import { seriesRule } from './recurring'
 import { deadlineFireAt, relativeFireAt } from './reminderTime'
@@ -31,17 +31,29 @@ import { onSyncStatus, syncSnapshot } from './sync'
 import { createStore } from './store'
 
 /** The task a complete link asks about (complete-link D2), answered by the app's CompleteLinkConfirm. */
+export const pendingSnooze = createStore<{ id: string; at: number } | null>('pendingSnooze', null)
 export const pendingCompleteLink = createStore<string | null>('pendingCompleteLink', null)
 
 export type ReminderAction = 'snooze' | 'dismiss' | 'done'
 export type FocusAction = 'pause' | 'resume'
+export interface QuickAddPreset {
+  text: string
+  workspace?: string
+  project?: string
+  labels?: string[]
+  priority?: 1 | 2 | 3 | 4
+  due?: string
+}
+
 export type ShellUrlAction =
-  | { kind: 'reminder'; id: string; action: ReminderAction; at?: number }
+  | { kind: 'reminder'; id: string; action: ReminderAction; at?: number; until?: number }
   | { kind: 'complete'; ids: string[]; on?: Record<string, string>; habits?: string[] }
   | { kind: 'habit'; entries: string[] }
-  | { kind: 'add'; text: string; id?: string }
+  | ({ kind: 'add'; id?: string } & QuickAddPreset)
   | { kind: 'focus'; action: FocusAction }
+  | { kind: 'pick-snooze'; id: string; at: number }
   | { kind: 'ask-complete'; id: string }
+  | { kind: 'wear' }
   | null
 
 /** Reads the action a shell put in the address, or null. */
@@ -53,12 +65,22 @@ export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
   if (task && p.has('complete')) {
     try { return { kind: 'ask-complete', id: decodeURIComponent(task[1]) } } catch { return null }
   }
+  if (p.get('wearAction') === '1') return { kind: 'wear' }
   const id = p.get('reminder')
   const action = p.get('action')
+  if (id && action === 'pick-snooze') {
+    const at = Number(p.get('at'))
+    return Number.isSafeInteger(at) && at > 0 ? { kind: 'pick-snooze', id, at } : null
+  }
   if (id && (action === 'snooze' || action === 'dismiss' || action === 'done')) {
     // The firing the notification showed (#2183); the Android app adds it, a location reminder's is the crossing.
     const at = Number(p.get('at'))
-    return Number.isSafeInteger(at) && at > 0 ? { kind: 'reminder', id, action, at } : { kind: 'reminder', id, action }
+    const until = Number(p.get('until'))
+    return {
+      kind: 'reminder', id, action,
+      ...(Number.isSafeInteger(at) && at > 0 ? { at } : {}),
+      ...(action === 'snooze' && Number.isSafeInteger(until) && until > 0 ? { until } : {}),
+    }
   }
   // One run carries every tick queued since the last one: `?complete=a&complete=b`;
   // `a@2026-10-23` is the occurrence due that day (android-upcoming-calendar-widgets D6).
@@ -87,7 +109,25 @@ export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
   const add = p.get('add')
   // A quick-add notification's reply also names the task's id (android-quick-add-notification D4).
   const addId = p.get('id')
-  if (add != null) return { kind: 'add', text: add.slice(0, 500), ...(addId ? { id: addId } : {}) }
+  if (add != null) {
+    const workspace = p.get('workspace')?.trim().slice(0, 200) || undefined
+    const project = p.get('project')?.trim().slice(0, 200) || undefined
+    const labels = [...new Set(p.getAll('label').map((l) => l.trim().slice(0, 200)).filter(Boolean))].slice(0, 20)
+    const rawPriority = Number(p.get('priority'))
+    const priority = rawPriority === 1 || rawPriority === 2 || rawPriority === 3 || rawPriority === 4 ? rawPriority : undefined
+    const rawDue = p.get('due')?.trim()
+    const due = rawDue === 'today' || rawDue === 'tomorrow' || (rawDue && /^\d{4}-\d{2}-\d{2}$/.test(rawDue)) ? rawDue : undefined
+    return {
+      kind: 'add',
+      text: add.slice(0, 500),
+      ...(addId ? { id: addId } : {}),
+      ...(workspace ? { workspace } : {}),
+      ...(project ? { project } : {}),
+      ...(labels.length ? { labels } : {}),
+      ...(priority ? { priority } : {}),
+      ...(due ? { due } : {}),
+    }
+  }
   return null
 }
 
@@ -112,8 +152,8 @@ const OCCURRENCE = /^(.+)@(\d{4}-\d{2}-\d{2})$/
  * already answered it. False when Done found neither the reminder nor its task on the device,
  * so the shell tries it again later; true when it wrote its operation or had nothing left to do.
  */
-export async function applyReminderAction(id: string, action: ReminderAction, now = Date.now(), at?: number): Promise<boolean> {
-  if (action === 'snooze') await snoozeReminder(id, '10m', now)
+export async function applyReminderAction(id: string, action: ReminderAction, now = Date.now(), at?: number, until?: number): Promise<boolean> {
+  if (action === 'snooze') await snoozeReminder(id, until ?? '10m', now)
   else if (action === 'dismiss') await dismissReminder(id, now)
   else {
     const r = await db.reminders.get(id)
@@ -209,8 +249,9 @@ let applied = 0
 let failed = 0
 let stopped = false
 let added: string[] = []
+let wear: ShellWearResult | undefined
 let storedHabits: HabitUrlEntry[] = []
-resettable('shellActions', () => { added = []; storedHabits = []; stopped = false })
+resettable('shellActions', () => { pendingAdd = null; added = []; storedHabits = []; wear = undefined; stopped = false })
 
 /** The dated check-ins stored by this page, including exact amount targets. */
 export function widgetHabitsStored(): readonly HabitUrlEntry[] {
@@ -224,6 +265,10 @@ async function storeWidgetHabits(entries: string[], synced: () => Promise<void>)
   if (stopped) return false
   const { storeHabits } = await import('./shellWidgetHabit')
   return !stopped && storeHabits(entries, storedHabits)
+}
+
+export function wearActionSaved(): ShellWearResult | undefined {
+  return wear
 }
 
 /** How many notification and widget actions this page has written; a background run waits for its own (shell-reminders-on D4). */
@@ -272,18 +317,24 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
   const action = shellUrlAction(loc.search, loc.pathname)
   if (!action) return null
   const p = new URLSearchParams(loc.search)
-  for (const k of ['reminder', 'action', 'add', 'complete', 'habit']) p.delete(k)
-  if (action.kind === 'reminder') p.delete('at')
-  if (action.kind === 'add') p.delete('id')
+  for (const k of ['reminder', 'action', 'add', 'complete', 'habit', 'wearAction']) p.delete(k)
+  if (action.kind === 'pick-snooze') p.delete('at')
+  if (action.kind === 'reminder') {
+    p.delete('at')
+    if (action.action === 'snooze') p.delete('until')
+  }
+  if (action.kind === 'add') for (const k of ['id', 'workspace', 'project', 'label', 'priority', 'due']) p.delete(k)
   const query = p.toString()
   hist.replaceState(hist.state, '', `${loc.pathname}${query ? `?${query}` : ''}${loc.hash}`)
   if (action.kind === 'reminder') {
+    // Absolute targets are sent by the private notification worker, never by a public link.
+    if (action.until != null && !has('background')) return action
     await counted(async () => {
       if (action.action === 'done') {
         await synced()
         if (stopped) return false
       }
-      return applyReminderAction(action.id, action.action, Date.now(), action.at)
+      return applyReminderAction(action.id, action.action, Date.now(), action.at, action.until)
     })
   }
   else if (action.kind === 'complete') {
@@ -303,7 +354,18 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
       await counted(() => storeWidgetHabits(action.entries, synced))
     }
   }
+  else if (action.kind === 'wear') {
+    if (has('background') && has('wear-action')) {
+      await counted(async () => {
+        wear = await (await import('./shellWearAction')).applyPendingWearAction(() => stopped).catch(() => undefined)
+        return wear !== undefined
+      })
+    }
+  }
   else if (action.kind === 'focus') await applyFocusAction(action.action)
+  else if (action.kind === 'pick-snooze') {
+    if (!has('background')) pendingSnooze.set({ id: action.id, at: action.at })
+  }
   else if (action.kind === 'ask-complete') {
     // The visible app only, once the task can be on the device; a background run never completes from it.
     if (!has('background')) {
@@ -314,14 +376,21 @@ export async function handleShellUrl(openQuickAdd: () => boolean, loc: Location 
   else if (has('background')) {
     if (action.text.trim()) {
       await counted(async () => {
-        const id = await (await import('./shellQuickAdd')).applyNotificationAdd(action.text, action.id)
+        const id = await (await import('./shellQuickAdd')).applyNotificationAdd(action.text, action.id, new Date(), action)
         if (id) added = [...added, id]
         return true
       })
     }
   }
   else {
-    pendingAdd = { text: action.text, dismissed: [] }
+    let text = action.text
+    if (action.workspace || action.project || action.labels || action.priority || action.due) {
+      const { preparePreset } = await import('./shellQuickAddPreset')
+      const draft = await preparePreset(action)
+      if ('error' in draft) throw new Error(draft.message)
+      text = draft.text
+    }
+    setQuickAddPrefill(text)
     if (!openQuickAdd()) pendingAdd = null
   }
   return action

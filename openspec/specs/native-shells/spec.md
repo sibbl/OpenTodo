@@ -1311,6 +1311,126 @@ When a widget's own sheet (the Android Project widget's picker or a widget's app
 - **WHEN** someone taps the Project widget's title, picks "Garden" in place of "Work", and the sheet closes
 - **THEN** the widget's title reads "Garden" and its list shows Garden's tasks
 
+### Requirement: Configurable Android reminder notification actions
+The Android shell SHALL let the user configure which 1 to 3 action buttons appear on reminder notifications (`Done`, `10 min`, `30 min`, `1 hour`, `3 hours`, `Tomorrow 9:00`, `Snooze until…`, `Dismiss`).
+
+#### Scenario: Choosing custom notification actions
+- **WHEN** the user opens Notification actions from Settings → Notifications and selects up to 3 actions
+- **THEN** subsequent reminder notifications display those exact actions in the selected order
+
+#### Scenario: Tapping a custom snooze action
+- **WHEN** the user taps a configured snooze action such as `1 hour` or `Tomorrow 9:00` on a reminder notification
+- **THEN** the reminder is snoozed to that target time and synced through the web app's op log
+
+### Requirement: Honor absolute snooze targets
+
+A custom snooze SHALL preserve its absolute target across an offline delay and schedule replacement, when the web bundle advertises absolute snooze support. Older bundles SHALL offer only the actions they support.
+
+#### Scenario: Deliver a delayed snooze
+
+- **WHEN** a snooze action arrives after its target
+- **THEN** the original instant is retained
+
+#### Scenario: Replace one slot
+- **WHEN** a person replaces the second button with a fixed delay and the third with Snooze until…
+- **THEN** the first button stays in place and the two snooze actions are available side by side
+
+#### Scenario: Choose a date and time
+- **WHEN** the person confirms a valid future local date and time for a still active reminder
+- **THEN** Android queues that exact instant offline and the engine syncs it through the same reminder operation as a fixed snooze
+
+#### Scenario: No valid choice
+- **WHEN** the picker is cancelled, the time is invalid or the notification has been replaced or withdrawn
+- **THEN** no reminder is rescheduled and no newer notification is dismissed
+
+#### Scenario: One date and time picker
+- **WHEN** a person chooses Snooze until… on a notification
+- **THEN** the signed-in app opens the same editable date and time picker as a reminder card, and only confirmation for the active firing queues a snooze through the same engine operation
+
+### Requirement: Configurable View and Workspace widget on Android
+
+The Android shell SHALL provide a resizable View widget with independent, device-local workspace and view choices. The widget SHALL work offline from the web app's last publication. Completions SHALL go through the web app's normal operations and converge on sync.
+
+#### Scenario: Choosing workspace and view when placing or reconfiguring the widget
+
+- **WHEN** a person places a View widget, reconfigures it from the launcher or taps its header
+- **THEN** the themed configuration sheet offers an independent choice of All workspaces or specific workspaces for each selected Today, Upcoming and Inbox view
+- **AND** they can select one or more of Today, Upcoming, Inbox, published projects and saved lists grouped by their own workspace
+- **AND** saving updates just that widget immediately, while dismissing the sheet leaves its choices unchanged
+
+#### Scenario: Independent choices
+
+- **WHEN** a person chooses Today in Home, Inbox in Work and Upcoming in All workspaces
+- **THEN** changing the Inbox selection leaves Today and Upcoming unchanged
+- **AND** the combined list includes only rows from the respective selections even offline
+- **AND** a view with no selected workspace cannot be saved as All implicitly
+
+#### Scenario: Project and saved list choices
+
+- **WHEN** a person selects a project or saved list under a workspace
+- **THEN** it uses that workspace without another workspace picker and remains independent of the built-in views
+
+#### Scenario: Opening a workspace selection
+
+- **WHEN** a person taps the workspace summary on a selected Today, Upcoming or Inbox row
+- **THEN** the workspaces expand under that row, one row at a time, and the other views keep their selections
+- **AND** choosing All workspaces replaces only that row’s specific choices
+
+#### Scenario: Progress in the View widget header
+
+- **WHEN** the widget knows its combined open count
+- **THEN** its header shows that count inside the Today widget’s ring
+- **AND** the arc uses today’s published completions across the included workspaces, counting each workspace once and reflecting pending ticks offline until sync converges
+- **AND** without reliable completion data the track shows the count without an arc or completion summary
+- **AND** without a reliable open count the header omits the ring
+- **AND** the ring and heading both reopen this widget’s picker
+
+#### Scenario: An existing widget
+
+- **WHEN** the widget has a previous single choice or one workspace selection shared by several views
+- **THEN** it keeps that selection for each view without needing to be set up again
+
+#### Scenario: Overlapping views
+
+- **WHEN** several selected views contain the same task
+- **THEN** it appears once in one list and counts once
+- **AND** distinct projected dates stay read-only and outside the count
+- **AND** the widget omits the combined count if truncated publications make the exact total unknown
+
+#### Scenario: Completing or opening tasks from a View widget
+
+- **WHEN** a person taps a completion circle
+- **THEN** the widget hides the task across matching views and queues completion through the existing background web run
+- **WHEN** they tap a task row
+- **THEN** the app opens that task over the list that supplied the row
+
+#### Scenario: Locked account hides task content
+
+- **WHEN** an encrypted account is locked
+- **THEN** the widget and picker reveal no task titles, workspace names, project names or saved view names
+- **AND** the widget shows the locked state and only a count it can determine
+
+### Requirement: Isolate workspace widget rows
+
+The widget SHALL select and count rows within each chosen workspace before limiting the list. It SHALL use only published data, including offline. The All workspaces selection SHALL follow the synced visibility preference as each device receives updates. Explicit choices stay local.
+
+#### Scenario: All follows the account setting
+
+- **WHEN** a workspace is excluded from All workspaces and the app publishes again
+- **THEN** each view following All workspaces leaves out that workspace regardless of the workspace open in the app
+- **AND** an explicit choice of that workspace in a different view is unaffected
+
+#### Scenario: Selecting a hidden workspace explicitly
+
+- **WHEN** a person chooses two specific workspaces, one excluded from All workspaces
+- **THEN** that view includes both and excludes every other workspace
+
+#### Scenario: Select a workspace absent from the publication
+
+- **WHEN** a selected workspace or list disappears, moves out of scope or has no published data
+- **THEN** it contributes no actionable rows and the remaining choices still apply
+- **AND** the widget never widens the selection to all workspaces or substitutes a different view
+
 ### Requirement: Habit widget
 The Android app SHALL offer a resizable **Habit** home-screen widget that tracks one chosen habit per widget instance. Adding the widget SHALL ask which habit it tracks (`HabitPickActivity`, also reconfigurable from the launcher), storing the choice on the device only (never synced as an operation, forgotten when the widget is removed or the user signs out). The widget SHALL read only the habits published by the web app through `publishWidget` and stored in private device storage, follow the system light and dark theme, and never make network requests of its own. The widget SHALL adapt its layout to its resized dimensions: a compact 1×1 tile where tapping toggles today's check-in; a wide/medium card with a dedicated check-in toggle button, habit title, streak or daily progress (tapping title/card opens `/habits/<id>` in the app), and a 7-day dot strip when wide enough; and a tall/large card (2×2 and larger) displaying a 4-week (28-day) history grid alongside the header and toggle button. When the publication lists `habit-check` in `actions`, tapping the toggle SHALL immediately reflect the checked or unchecked state locally in the widget, queue the dated action on the phone, and schedule a hidden web run using the saved app even offline. Only the web engine may write check-ins. A server without a habit publication SHALL show an update prompt. Offline check-ins SHALL remain queued until connectivity returns and converge through the op log, and unconfirmed optimistic toggles SHALL expire after 30 minutes. Changes made in the app or synced from other devices SHALL update the widget on the next publication, and the widget SHALL advance today's state at the app's logical day start. While an encrypted account is locked, the web app SHALL publish only each habit's id, checked state and streak without title, unit or day history, and the widget SHALL hide titles, history and toggle actions while asking the user to unlock the app when picking a habit.
 
@@ -1354,3 +1474,38 @@ A widget action SHALL survive background interruption, preserve its original dat
 
 - **WHEN** the worker resumes after midnight
 - **THEN** the check-in is applied to its original day
+
+### Requirement: Configurable task swipe actions
+The web app SHALL store swipe settings on this device and let users configure 0 to 3 left-swipe actions and 0 to 3 right-swipe actions on task rows (`Complete`, `Schedule`, `Today`, `Tomorrow`, `Next week`, `Edit title`, `Priority`, `Move to project`, `Labels`, `Duplicate`, `Delete`).
+
+#### Scenario: Configuring single or multiple actions per swipe side
+- **WHEN** the user opens Swipe actions from in-app Settings and picks actions for Swipe right and Swipe left
+- **THEN** swiping a task row in the configured direction displays the chosen action(s) immediately without restarting the app
+- **AND** when multiple actions are configured on a side, a short swipe reveals a tappable action tray while a full swipe executes the primary action
+
+#### Scenario: Disabling one swipe side
+- **WHEN** the user clears all actions for a swipe direction
+- **THEN** swiping a task row in that direction performs no action
+
+### Requirement: Cancel interrupted row swipes
+
+When the platform cancels a row swipe at any distance, the app SHALL restore the row without dispatching its action.
+
+#### Scenario: The platform cancels a swipe after the commit threshold
+
+- **WHEN** the pointer is cancelled
+- **THEN** the row returns to its original position and the task is unchanged
+
+### Requirement: Honor device swipe actions on native list routes
+
+Each mobile frame SHALL show hosted task rows on its list routes while either swipe direction differs from the defaults. It SHALL retain the native navigation bar and quick-add sheet, and allow native lists again when both directions return to the defaults.
+
+#### Scenario: Choosing multiple actions or disabling one side
+
+- **WHEN** a person saves custom swipe actions, including an empty direction, and returns to a list with Native screens enabled
+- **THEN** the hosted list handles the configured row gestures, including after relaunch
+
+#### Scenario: Restoring the default gestures
+
+- **WHEN** a person restores both directions to their defaults
+- **THEN** the current list can draw natively again

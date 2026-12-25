@@ -3,13 +3,21 @@ title: The Android app
 summary: "The OpenTodo app for Android: connect it to your server, reminders without a push service, sharing, widgets and fingerprint unlock."
 audience: user
 section: Reference
-specs: [android-widget-theme, android-widget-menu]
+specs: [android-widget-theme, android-widget-menu, wear-companion]
 screens: [android-app]
 order: 22
 ---
 # The Android app
 
 The OpenTodo app for Android opens your own OpenTodo server, like the [installed web app](install-phone.md), and adds what only a phone app can do: reminders on time without a push service, sharing files from other apps, home-screen widgets and fingerprint unlock. It needs Android 8.0 or later with Android System WebView 111 or later, and an OpenTodo server; it talks to nothing else. The app shows your server through the phone's system WebView; on a phone whose WebView is older and cannot be updated (some devices without Google Play services), the app says so, and a browser with its own engine, such as Firefox, works instead.
+
+## Wear OS companion
+
+Install the matching phone and watch builds. The watch reads the phone’s snapshot and queues task and habit changes while disconnected. After reconnection the phone acknowledges each request once it is in its persistent background queue. Task edits, reopens, and habit changes need a server that serves the matching web app. The signed-in phone engine saves them locally, and ordinary sync sends them to the server. Task dates and times follow the watch’s date format and 12/24-hour preference.
+
+When adding or editing a task, tap **Time** to choose **Evening** or, with day parts enabled, **Morning** or **Afternoon**. For an exact hour and minute, choose a shortcut or **Custom time**. With no date selected, choosing a time sets **Today**. **No time** keeps the date. **No date** clears both. Use **Edit presets** to change the four shortcuts on this watch. This leaves scheduled tasks alone.
+
+The Wear-enabled builds use the Google Play services Wearable client under the [Android SDK licence](https://developer.android.com/studio/terms). The standard GitHub and F-Droid phone releases exclude it. Public distribution of the Wear-enabled binaries requires a project licensing decision.
 
 ## Install the app
 
@@ -117,7 +125,11 @@ Reminders arrive as notifications with the task's name, without setting anything
 
 On Android 14 and later a new app may not set exact alarms. The app then says once that reminders can be a few minutes late, with **Allow**, which opens Android's **Alarms & reminders** page for OpenTodo; the same notice stays in **Settings → Notifications** until you allow it. Details in [Notifications](push-notifications.md#in-the-android-app).
 
-A reminder's notification offers **Done**, **Snooze 10 min** and **Dismiss**. **Done** completes the task without opening the app, the same as ticking it off (a repeating task moves to its next date), and works offline: the change goes out with the next sync.
+By default, a reminder's notification offers **Done**, **Snooze 10 min** and **Dismiss**. **Done** completes the task without opening the app, the same as ticking it off (a repeating task moves to its next date), and works offline: the change goes out with the next sync.
+
+In **Settings → Notifications → Notification actions**, tap a numbered button to change it. Choose up to three actions on this phone. Picking an action already in use swaps the two buttons. You can also remove a button or add one back.
+
+For example, keep **Done**, set the second button to **30 min later** and the third to **Snooze until…**. Tap **Snooze until…** on a notification to pick a future date and time on your phone. The app opens the same date and time picker as a reminder card. Choose **Snooze** to confirm or **Cancel** to leave the reminder alone. The time you pick stays the same if the phone syncs later. Older servers offer only the three default actions.
 
 ### When the app is closed
 
@@ -131,7 +143,7 @@ The same goes for your UnifiedPush app (ntfy and the others): a phone that stops
 
 ### Urgent reminders
 
-A reminder marked **Urgent** (in its menu in the task panel, on any device) rings as an alarm: at its time the screen turns on over the lock screen with the task's name (or **Reminder** for an encrypted account, with task names off, or on a lock screen set to hide sensitive content), and the phone's alarm sound plays at the alarm volume, also with the ringer silent, until you tap **Done**, **Snooze 10 min** or **Dismiss**. Swiping the notification away or opening the notifications only silences it. While you use the phone it rings as a notification at the top of the screen with the same buttons.
+A reminder marked **Urgent** (in its menu in the task panel, on any device) rings as an alarm: at its time the screen turns on over the lock screen with the task's name (or **Reminder** for an encrypted account, with task names off, or on a lock screen set to hide sensitive content), and the phone's alarm sound plays at the alarm volume, also with the ringer silent, until you tap **Done**, **Snooze 10 min** or **Dismiss**. Swiping the notification away or opening the notifications only silences it. While you use the phone it rings as a notification at the top of the screen with the buttons you chose.
 
 When you turn **Urgent** on in the app the first time, Android's **Alarms & reminders** page opens if exact alarms are not allowed, and on Android 14 and later then its **Full-screen notifications** page, each only once. Without exact alarms the alarm can ring a few minutes late; without full-screen notifications it rings as a notification instead of filling the screen. Change either later in Android's settings for OpenTodo. Do Not Disturb treats it as an alarm: it rings when your Do Not Disturb settings let alarms through, as they do unless you turned that off, and stays silent under **Total silence**. The **Urgent reminders** category in Android's notification settings for OpenTodo turns them off or lets them override Do Not Disturb. Urgent alarms are set again after a restart once you unlock the phone, so one due before that first unlock does not ring; signing out removes the ones set for later, and **Change server** also silences one that is ringing.
 
@@ -225,7 +237,13 @@ The app appears in Android's share menu for links, text, photos and files, also 
 
 ## Widgets
 
-Seven home-screen widgets: **Today**, **Upcoming**, **Inbox**, **Project**, **Calendar**, **Completed** and **Quick add**. Long-press the home screen, choose **Widgets** and drag one from OpenTodo; each can be resized. Each widget follows the phone's light or dark theme; to keep one always light or always dark, choose **Theme** in that widget's settings. With a [theme](themes.md) of your own, on Android 12 and later the widgets wear its surface, text and accent, on the light and the dark side; with OpenTodo's own theme they keep their usual look. The **⋯** at the top of a list widget refreshes it, opens its settings or opens it in the app.
+Long-press the home screen, choose **Widgets** and drag a widget from OpenTodo. You can resize each one. Widgets follow the phone's light or dark theme. On Android 12 and later, widgets also use the background, text and accent colours of your [custom theme](themes.md). Where the **⋯** menu is available, use it to refresh the widget, open it in the app or choose a fixed **Theme**.
+
+**View** combines lists in one widget. Select **Today**, **Upcoming** or **Inbox**, then tap the workspace name or arrow beside each selected view to choose its workspaces. For example, show today's tasks from Home alongside your Work inbox. [All workspaces](all-workspaces.md) follows **Show in All workspaces** in Settings. You can also select specific workspaces, including ones hidden from All.
+
+Projects and [saved lists](saved-views.md) appear under their own workspace. Pick any combination, then tap **Save**. Each matching task appears once. Tap the heading or ring to change this widget's choices.
+
+The number inside the ring is the number of open tasks in the combined list. The ring fills as you complete tasks today across the included workspaces. Each workspace counts once. If the lists are too long to calculate an exact total, the widget leaves out the ring. Workspace choices and progress appear when your server's web app supplies them.
 
 **Today** lists your tasks for [Today](today-and-upcoming.md) in a list that scrolls: overdue ones under **Earlier** with their date, the rest under **Today**, each with its time and project when it has them. Tap a task to open it, the circle beside it to complete it, and **+** to open quick add. A completed task leaves the widget at once; the app records the completion in the background, as if you had ticked it in the app (a repeating task moves to its next date), and syncs it when the phone is online. Without a connection the completion waits on the phone like any other change. If the completion could not be recorded (an older server, the app could not start in the background, or your session or a [login wall's](#behind-a-login-page-pangolin-authelia-and-others) session has expired), it is not applied and the task comes back after half an hour; open the app, sign in again if it asks, and tick it there. The header shows a ring that closes as you complete today's tasks, with the number left inside, how many are done and when the list was last updated.
 
@@ -235,15 +253,15 @@ Seven home-screen widgets: **Today**, **Upcoming**, **Inbox**, **Project**, **Ca
 
 **Project** lists one [project's](projects.md) open tasks in the project's order, each with its date, and the same circles. When you add it, pick the project it shows; to switch, tap the project's name at the top of the widget and pick another, without opening the app. Each Project widget keeps its own project, so you can have one per project. The picker also lists your [saved views](saved-views.md) under **Views**. It shows the first 20 tasks; **+ N more** opens the project in the app.
 
-In all four, a task looks as it does in the app: its circle in the colour of its [priority](priorities.md), and under the title its time, its [deadline](deadlines-and-start-dates.md) (in red once it is due or past) and how many of its subtasks are done.
+Each list shows the same task details as the app, its circle in the colour of its [priority](priorities.md), and under the title its time, its [deadline](deadlines-and-start-dates.md) (in red once it is due or past) and how many of its subtasks are done.
 
 **Calendar** shows a month, starting on your first day of the week (**Settings → Account → Language and region → Date and time**), with a dot under each day that has open tasks (a repeating task on its next date) and today ringed. Tap a day to open it in [Day](calendar-views.md), or the month's name to open Month; while the current workspace has [Calendar switched off](workspace-features.md), both open Upcoming instead. The arrows move to the next five months and back; each Calendar widget keeps its own month.
 
-The widgets list the tasks the app's own lists show: open subtasks you [kept](keep-open-subtasks.md) when completing their parent stay out, and so do tasks of archived or trashed projects. They cover every workspace of your account, except Inbox, which follows the workspace you are in.
+The widgets list the tasks the app's own lists show: open subtasks you [kept](keep-open-subtasks.md) when completing their parent stay out, and so do tasks of archived or trashed projects. The View widget uses your workspace choices. The separate Inbox widget follows the workspace you are in.
 
 **Completed** shows how many tasks you completed today and a bar for each of the last 7 days (counted as in [Statistics](statistics.md), which a tap opens), and **Quick add** opens the app's quick add.
 
-The widgets follow the phone's light or dark mode, and show what the app last saw: it refreshes them while it is open and about once an hour in the background. While an encrypted account is locked, the Today, Upcoming, Inbox and Project widgets show only counts, without circles, the Calendar widget shows the month without dots, and the Completed widget only today's number.
+The widgets follow the phone's light or dark mode, and show what the app last saw: it refreshes them while it is open and about once an hour in the background. While an encrypted account is locked, the list widgets hide names and completion circles and show only the counts they know. Calendar shows the month without dots, and Completed shows only today's number.
 
 ## Quick add in the notifications
 

@@ -42,6 +42,10 @@
         "project": {
           "type": "string"
         },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        },
         "priority": {
           "type": "integer"
         },
@@ -50,6 +54,10 @@
         },
         "deadline": {
           "type": "string"
+        },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
         },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
@@ -86,11 +94,19 @@
         "project": {
           "type": "string"
         },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        },
         "priority": {
           "type": "integer"
         },
         "deadline": {
           "type": "string"
+        },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
         },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
@@ -125,6 +141,10 @@
         "deadline": {
           "type": "string"
         },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
+        },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
         }
@@ -158,6 +178,10 @@
         },
         "deadline": {
           "type": "string"
+        },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
         },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
@@ -289,6 +313,10 @@
         "name": {
           "type": "string"
         },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        },
         "count": {
           "type": "integer"
         },
@@ -303,6 +331,256 @@
       "required": [
         "id",
         "count",
+        "tasks"
+      ],
+      "additionalProperties": false,
+      "x-since": 0
+    },
+    "ShellWidgetWorkspace": {
+      "description": "One workspace for workspace-scoped widgets (android-view-widget D1). Locked: id only, no name.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "hidden": {
+          "const": true,
+          "description": "Excluded from All workspaces. Still available for an explicit selection. Omitted while locked."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "x-since": 3
+    },
+    "ShellWidgetLabel": {
+      "description": "One label for Quick add presets (android-quick-add-presets D1). Locked: id only, no name.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "x-since": 3
+    },
+    "ShellWidgetWorkspaceInbox": {
+      "description": "One workspace's Inbox slice for workspace-scoped widgets (android-view-widget D1). Locked: workspaceId and count, no rows.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "count": {
+          "type": "integer"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetInboxRow"
+          },
+          "maxItems": 50
+        },
+        "todayCount": {
+          "type": "integer"
+        },
+        "doneToday": {
+          "description": "Completions Statistics counts today in this workspace, omitted while locked.",
+          "type": "integer"
+        },
+        "todayTasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetTodayRow"
+          },
+          "maxItems": 50
+        },
+        "upcoming": {
+          "$ref": "#/$defs/ShellWidgetUpcoming"
+        },
+        "views": {
+          "description": "Saved lists evaluated within this workspace, omitted while locked.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetProject"
+          },
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "workspaceId",
+        "count",
+        "tasks"
+      ],
+      "additionalProperties": false,
+      "x-since": 3
+    },
+    "ShellWidgetBadge": {
+      "description": "The app icon badge (ios-app-icon-badge D1): the count of each of the next 7 days for this device's Count setting; no counts clears the badge.",
+      "type": "object",
+      "properties": {
+        "counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        }
+      },
+      "required": [
+        "counts"
+      ],
+      "additionalProperties": false,
+      "x-since": 0
+    },
+    "ShellWidgetAction": {
+      "description": "What a widget may ask of the web app (android-widget-list D3): `complete` opens `/?complete=<id>`; `complete-on` lets a tick name its occurrence, `<id>@<due>`; `habit-check` opens `/?habit=<id>@<date>:check|uncheck`.",
+      "type": "string",
+      "enum": [
+        "complete",
+        "complete-on",
+        "habit-check"
+      ],
+      "x-since": 0
+    },
+    "ShellWidgetData": {
+      "description": "The argument of `publishWidget`: everything every widget and the badge draw, on every change.",
+      "type": "object",
+      "properties": {
+        "updatedAt": {
+          "type": "integer"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "overdue": {
+          "type": "integer"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetTodayRow"
+          },
+          "maxItems": 200
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetAction"
+          },
+          "maxItems": 10
+        },
+        "today": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "The logical today, `YYYY-MM-DD`."
+        },
+        "snoozeUntil": {
+          "type": "boolean",
+          "description": "The background engine accepts an absolute reminder snooze instant."
+        },
+        "dayStart": {
+          "type": "integer",
+          "description": "The minutes after midnight the day starts."
+        },
+        "completed": {
+          "$ref": "#/$defs/ShellWidgetCompleted"
+        },
+        "upcoming": {
+          "$ref": "#/$defs/ShellWidgetUpcoming"
+        },
+        "calendar": {
+          "$ref": "#/$defs/ShellWidgetCalendar"
+        },
+        "inbox": {
+          "$ref": "#/$defs/ShellWidgetInbox"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetProject"
+          },
+          "maxItems": 50
+        },
+        "views": {
+          "description": "The saved list views the Project widget may show instead of a project (widget-saved-view), in the sidebar's order, each in its own order; a tap opens /views/<id>. Absent from an older web app.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetProject"
+          },
+          "maxItems": 50
+        },
+        "workspaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetWorkspace"
+          },
+          "maxItems": 50
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetLabel"
+          },
+          "maxItems": 200
+        },
+        "workspaceInboxes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetWorkspaceInbox"
+          },
+          "maxItems": 50
+        },
+        "deadlineDates": {
+          "const": true,
+          "description": "The account shows deadlines as dates (deadline-dates D1); absent when off."
+        },
+        "badge": {
+          "$ref": "#/$defs/ShellWidgetBadge"
+        },
+        "habits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetHabit"
+          },
+          "maxItems": 50
+        },
+        "wearDayParts": {
+          "type": "boolean",
+          "description": "Offer Morning and Afternoon in the Wear task composer."
+        },
+        "wearQuickAddDestination": {
+          "type": "boolean",
+          "description": "The web app accepts explicit workspace and project identifiers on background quick add."
+        }
+      },
+      "required": [
+        "updatedAt",
+        "locked",
+        "count",
+        "overdue",
         "tasks"
       ],
       "additionalProperties": false,
@@ -382,7 +660,9 @@
         "goal": {
           "type": "number"
         },
-        "nextAmount": { "type": "number" },
+        "nextAmount": {
+          "type": "number"
+        },
         "step": {
           "type": "number"
         },
@@ -419,124 +699,6 @@
       ],
       "additionalProperties": false,
       "x-since": 3
-    },
-    "ShellWidgetBadge": {
-      "description": "The app icon badge (ios-app-icon-badge D1): the count of each of the next 7 days for this device's Count setting; no counts clears the badge.",
-      "type": "object",
-      "properties": {
-        "counts": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "integer"
-          }
-        }
-      },
-      "required": [
-        "counts"
-      ],
-      "additionalProperties": false,
-      "x-since": 0
-    },
-    "ShellWidgetAction": {
-      "description": "What a widget may ask of the web app (android-widget-list D3): `complete` opens `/?complete=<id>`; `complete-on` lets a tick name its occurrence, `<id>@<due>`; `habit-check` opens `/?habit=<id>@<date>:check|uncheck`.",
-      "type": "string",
-      "enum": [
-        "complete",
-        "complete-on",
-        "habit-check"
-      ],
-      "x-since": 0
-    },
-    "ShellWidgetData": {
-      "description": "The argument of `publishWidget`: everything every widget and the badge draw, on every change.",
-      "type": "object",
-      "properties": {
-        "updatedAt": {
-          "type": "integer"
-        },
-        "locked": {
-          "type": "boolean"
-        },
-        "count": {
-          "type": "integer"
-        },
-        "overdue": {
-          "type": "integer"
-        },
-        "tasks": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ShellWidgetTodayRow"
-          },
-          "maxItems": 200
-        },
-        "actions": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ShellWidgetAction"
-          },
-          "maxItems": 10
-        },
-        "today": {
-          "type": "string",
-          "maxLength": 10,
-          "description": "The logical today, `YYYY-MM-DD`."
-        },
-        "dayStart": {
-          "type": "integer",
-          "description": "The minutes after midnight the day starts."
-        },
-        "completed": {
-          "$ref": "#/$defs/ShellWidgetCompleted"
-        },
-        "upcoming": {
-          "$ref": "#/$defs/ShellWidgetUpcoming"
-        },
-        "calendar": {
-          "$ref": "#/$defs/ShellWidgetCalendar"
-        },
-        "inbox": {
-          "$ref": "#/$defs/ShellWidgetInbox"
-        },
-        "projects": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ShellWidgetProject"
-          },
-          "maxItems": 50
-        },
-        "views": {
-          "description": "The saved list views the Project widget may show instead of a project (widget-saved-view), in the sidebar's order, each in its own order; a tap opens /views/<id>. Absent from an older web app.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ShellWidgetProject"
-          },
-          "maxItems": 50
-        },
-        "habits": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ShellWidgetHabit"
-          },
-          "maxItems": 50
-        },
-        "deadlineDates": {
-          "const": true,
-          "description": "The account shows deadlines as dates (deadline-dates D1); absent when off."
-        },
-        "badge": {
-          "$ref": "#/$defs/ShellWidgetBadge"
-        }
-      },
-      "required": [
-        "updatedAt",
-        "locked",
-        "count",
-        "overdue",
-        "tasks"
-      ],
-      "additionalProperties": false,
-      "x-since": 0
     }
   },
   "x-methods": {

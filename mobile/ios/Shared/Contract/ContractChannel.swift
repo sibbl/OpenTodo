@@ -202,10 +202,12 @@ public struct ShellNavigated: Codable, Equatable, Sendable, ContractValidating {
     public var painted: Bool?
     /// A launch of the app opens this route (the device's start view, or any list under Last used): the frame keeps its cold-start picture and view only of such a screen. Absent while unknown.
     public var launch: Bool?
+    /// Use the hosted task rows for custom swipe actions on this device.
+    public var webSwipes: Bool?
     /// The route is a list the `list` view draws (native-lists-android D5): Inbox, Upcoming, a project in its List layout, a label. Absent: it is not.
     public var list: Bool?
 
-    public init(route: String, title: String? = nil, canGoBack: Bool, depth: Int? = nil, step: ShellNavStep? = nil, painted: Bool? = nil, launch: Bool? = nil, list: Bool? = nil) {
+    public init(route: String, title: String? = nil, canGoBack: Bool, depth: Int? = nil, step: ShellNavStep? = nil, painted: Bool? = nil, launch: Bool? = nil, webSwipes: Bool? = nil, list: Bool? = nil) {
         self.route = route
         self.title = title
         self.canGoBack = canGoBack
@@ -213,6 +215,7 @@ public struct ShellNavigated: Codable, Equatable, Sendable, ContractValidating {
         self.step = step
         self.painted = painted
         self.launch = launch
+        self.webSwipes = webSwipes
         self.list = list
     }
 
@@ -224,6 +227,7 @@ public struct ShellNavigated: Codable, Equatable, Sendable, ContractValidating {
         case step
         case painted
         case launch
+        case webSwipes
         case list
     }
 
@@ -236,6 +240,7 @@ public struct ShellNavigated: Codable, Equatable, Sendable, ContractValidating {
         step = try values.decodeIfPresent(String.self, forKey: .step).flatMap(ShellNavStep.init(rawValue:))
         painted = try values.decodeIfPresent(Bool.self, forKey: .painted)
         launch = try values.decodeIfPresent(Bool.self, forKey: .launch)
+        webSwipes = try values.decodeIfPresent(Bool.self, forKey: .webSwipes)
         list = try values.decodeIfPresent(Bool.self, forKey: .list)
     }
 
@@ -1256,6 +1261,37 @@ public struct ShellListRef: Codable, Equatable, Sendable, ContractValidating {
     public func validate() throws {
         guard route.utf16.count >= 1 else { throw ContractError.invalid("ShellListRef.route") }
         guard route.utf16.count <= 2000 else { throw ContractError.invalid("ShellListRef.route") }
+    }
+}
+
+/// A configured widget or launcher shortcut's relative quick-add address, including its stored workspace, project and label IDs.
+public struct ShellQuickAddPresetRequest: Codable, Equatable, Sendable, ContractValidating {
+    public var path: String
+
+    public init(path: String) {
+        self.path = path
+    }
+
+    /// The limits Codable does not check: lengths, patterns, item counts and constants.
+    public func validate() throws {
+        guard path.utf16.count >= 1 else { throw ContractError.invalid("ShellQuickAddPresetRequest.path") }
+        guard path.utf16.count <= 16000 else { throw ContractError.invalid("ShellQuickAddPresetRequest.path") }
+    }
+}
+
+/// The editable quick-add line after switching to the requested workspace. Preparing a draft never saves a task.
+public struct ShellQuickAddPresetDraft: Codable, Equatable, Sendable, ContractValidating {
+    public var status: ShellIntentStatus
+    public var text: String
+
+    public init(status: ShellIntentStatus, text: String) {
+        self.status = status
+        self.text = text
+    }
+
+    /// The limits Codable does not check: lengths, patterns, item counts and constants.
+    public func validate() throws {
+        guard text.utf16.count <= 4000 else { throw ContractError.invalid("ShellQuickAddPresetDraft.text") }
     }
 }
 

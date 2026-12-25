@@ -12,7 +12,7 @@ import type { ShellCapability, ShellCapture, ShellFocus, ShellGeofencePayload, S
 export type { ShellCapability, ShellCapture, ShellFocus, ShellGeofence, ShellGeofencePayload, ShellHaptic, ShellLocationPermission, ShellPermission, ShellPushError, ShellPushState, ShellPushSubscription, ShellQuickAddRequest, ShellQuickAddState, ShellReminder, ShellReminderWithdrawal, ShellSystemBars, ShellWidgetData } from '../generated/bridge'
 
 /** What a widget row may carry besides its own fields: its deadline and subtask progress. */
-export type ShellWidgetDetails = Pick<import('../generated/bridge').ShellWidgetTodayRow, 'deadline' | 'subtasks'>
+export type ShellWidgetDetails = Pick<import('../generated/bridge').ShellWidgetTodayRow, 'deadline' | 'subtasks' | 'dayPart'>
 
 /** The bridge version this web app speaks. */
 export const BRIDGE_VERSION = 1
@@ -42,6 +42,8 @@ export interface OpenTodoShell {
   /** text-size D3: the page applies `textScale` itself, so the Android web view stops scaling its text. */
   textScaleApplied?(): void
   scheduleReminders?(json: string): Promise<ShellPermission> | ShellPermission | void
+  openNotificationActions?(): void
+  confirmSnooze?(id: string, at: number, until: number): void
   testNotification?(): Promise<boolean> | boolean | void
   /** ios-withdraw-reminders D1: a JSON `ShellReminderWithdrawals`; the shell removes those reminders' notifications shown before `before`. */
   withdrawReminders?(json: string): void
@@ -90,6 +92,8 @@ export interface OpenTodoShell {
    * JSON names what the run saved (android-quick-add-notification D4: `{"added": [taskIds]}`).
    */
   backgroundDone?(json?: string): void
+  /** The command assigned to this background run. */
+  wearAction?(): Promise<string | null>
   /**
    * pull-to-sync D4: the page showing handles a pull down itself, so a shell with its
    * own pull to refresh (`pull-refresh`) turns that off until another page loads.
@@ -262,7 +266,16 @@ export async function testNotification(): Promise<boolean | null> {
 export function publishWidget(data: ShellWidgetData): boolean {
   const s = shell()
   if (!s || !has('widgets') || !s.publishWidget) return false
-  s.publishWidget(JSON.stringify(data))
+  // Android accepts 512 KiB of widget JSON. Keep each slice's true count when many
+  // workspaces together exceed that limit, so every widget still receives fresh data.
+  let json = JSON.stringify(data)
+  if (s.platform === 'android' && data.workspaceInboxes?.length) {
+    for (let limit = 25; json.length > 512 * 1024 && limit >= 0; limit = limit ? Math.floor(limit / 2) : -1) {
+      json = JSON.stringify(data, (key, value: unknown) =>
+        (key === 'tasks' || key === 'todayTasks') && Array.isArray(value) ? value.slice(0, limit) : value)
+    }
+  }
+  s.publishWidget(json)
   return true
 }
 
@@ -350,7 +363,13 @@ export function allowUrgentAlarms(): boolean {
 }
 
 /** What a background run saved, handed over with `backgroundDone` (android-quick-add-notification D4). */
+export interface ShellWearResult {
+  id: string
+  status: 'applied' | 'rejected'
+}
+
 export interface ShellRunResult {
+  wear?: ShellWearResult
   added: string[]
   habits?: readonly import('./shellWidgetHabit').HabitUrlEntry[]
   /** The device still has operations to upload when this background run ends. */
@@ -363,7 +382,7 @@ export interface ShellRunResult {
 export function backgroundDone(result?: ShellRunResult): boolean {
   const s = shell()
   if (!s || !has('background') || !s.backgroundDone) return false
-  if (result?.added.length || result?.habits?.length || result?.syncPending || result?.failed) s.backgroundDone(JSON.stringify(result))
+  if (result?.added.length || result?.habits?.length || result?.syncPending || result?.failed || result?.wear) s.backgroundDone(JSON.stringify(result))
   else s.backgroundDone()
   return true
 }

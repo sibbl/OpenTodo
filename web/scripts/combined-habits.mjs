@@ -1,0 +1,259 @@
+import { dayPartOf, dayPartsOn } from '../src/lib/dayParts'
+import { editableDay, habitDays } from '../src/lib/habits'
+import { canEditTask } from '../src/lib/sharing'
+import { taskEdit } from '../src/lib/shellWearAction'
+import { shellHabits } from '../src/lib/shellPublish'
+
+function readDatabase(read) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('opentodo')
+    open.onupgradeneeded = () => open.transaction.abort()
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      try {
+        read(db, resolve, reject)
+      } catch (error) {
+        reject(error)
+      } finally {
+        db.close()
+      }
+    }
+  })
+}
+
+function snapshot(data, run) {
+  return readDatabase((db, resolve, reject) => {
+    const prefs = db.objectStoreNames.contains('userPrefs')
+    const tx = db.transaction(['tasks', 'habitTallies', ...(prefs ? ['userPrefs'] : [])], 'readonly')
+    const account = prefs && tx.objectStore('userPrefs').get('me')
+    const tasks = tx.objectStore('tasks').getAll()
+    const tallies = tx.objectStore('habitTallies').getAll()
+    tx.onabort = () => reject(tx.error)
+    tx.oncomplete = () => resolve([tasks.result, tallies.result, account?.result])
+  }).then(([tasks, tallies, prefs]) => {
+    const weekStart = data.calendar?.weekStart
+    const habits = shellHabits(tasks, tallies, data.today, false, weekStart)
+    const series = run && tasks.find(task => task.id === run.id)
+    const day = series && habitDays(series, tasks, run.date, run.date, data.today, { tallies, weekStart })[0]
+    if (!run) {
+      data.wearDayParts = dayPartsOn(prefs)
+      const parts = new Map(tasks.map(t => [t.id, dayPartOf(t)]))
+      for (const list of [data, data.upcoming, data.inbox, ...(data.projects ?? []), ...(data.views ?? [])]) {
+        for (const row of list?.tasks ?? []) {
+          const part = parts.get(row.id)
+          if (part) row.dayPart = part
+        }
+      }
+    }
+    return { habits, day, due: series?.due?.date }
+  })
+}
+
+// Stock servers finish their sync before we can apply the widget action. Give the
+// running web engine time to send its new ops before Android destroys the WebView.
+function syncPending() {
+  return readDatabase((db, resolve, reject) => {
+    const count = db.transaction('outbox', 'readonly').objectStore('outbox').count()
+    count.onsuccess = () => resolve(count.result > 0)
+    count.onerror = () => reject(count.error)
+  })
+}
+
+async function waitForSync() {
+  const until = Date.now() + 5000
+  while (await syncPending()) {
+    if (!navigator.onLine || Date.now() >= until) return false
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
+  return true
+}
+
+// Capture only the action the hidden worker opened. Visible deep links never write.
+async function intent(shell, url) {
+  if (!shell.capabilities.includes('background')) return
+  const params = url.searchParams
+  if (shell.capabilities.includes('wear-action') && params.get('wearAction') === '1') {
+    const request = JSON.parse(await shell.wearAction())
+    const action = JSON.parse(request.action)
+    if (action.kind === 'add' && action.dayPart) {
+      return { edit: { ...action, fields: ['due'] }, wear: request.id }
+    }
+    if (action.kind === 'edit' && Array.isArray(action.fields) && action.fields.includes('due')) {
+      return { edit: action, wear: request.id }
+    }
+    if (action.kind !== 'habit' || typeof action.checked !== 'boolean') return
+    return { ...action, op: action.checked ? 'check' : 'uncheck', wear: request.id }
+  }
+  if (url.pathname !== '/habits') return
+  const entry = params.get('habit')
+  const match = /^(.+)@(\d{4}-\d{2}-\d{2}):(check|tiny|uncheck)(?:~([\d.eE+-]+))?$/.exec(entry)
+  if (match) return { entry, id: match[1], date: match[2], op: match[3], amount: match[4] && Number(match[4]) }
+}
+
+// Use the same module as the running web app, including its session, undo and op log.
+// The hash differs between release binaries. Resolve it from this page's entry point.
+async function entry() {
+  const src = document.querySelector('script[type="module"][src^="/assets/main-"]')?.src
+  if (!src || new URL(src).origin !== location.origin) return
+  const main = await fetch(src, { cache: 'force-cache', redirect: 'error' })
+  if (!main.ok) return
+  return main.text()
+}
+
+async function actions() {
+  const file = (await entry())?.match(/\bhabitActions-[\w-]+\.js/)?.[0]
+  if (!file) return
+  const chunk = await import(location.origin + '/assets/' + file)
+  return Object.values(chunk).find(api => ['checkIn', 'uncheckToday', 'setPastDay', 'changeAmount']
+    .every(method => typeof api?.[method] === 'function'))
+}
+
+// Stock releases split updateTask and the live database into two shared chunks.
+// Require a unique match for both. Never guess a minified name or open a second engine.
+async function saveSchedule({ edit, wear }, current) {
+  const patch = taskEdit(edit)
+  if (!patch || !('due' in patch) || !edit.id || !wear) return 'rejected'
+  const main = await entry()
+  const ops = main?.match(/\buserPrefs-[\w-]+\.js/)?.[0]
+  const core = main?.match(/\bMarkdownView-[\w-]+\.js/)?.[0]
+  if (!ops || !core || main.includes('shellWearAction-')) return
+  const load = file => import(location.origin + '/assets/' + file).then(Object.values)
+  const writers = (await load(ops)).filter(fn => {
+    if (typeof fn !== 'function' || fn.length !== 3) return false
+    const code = Function.prototype.toString.call(fn)
+    return code.includes('.tasks.get(') && code.includes('`project_id`in ') &&
+      code.includes('.project_id!==') && code.includes('entity:`task`,entityId:') && code.includes('.changes,')
+  })
+  const stores = (await load(core)).filter(db => db?.name === 'opentodo' && db.tasks && db.outbox && db.meta)
+  if (writers.length !== 1 || stores.length !== 1 || !current()) return
+  const [db] = stores
+  const [updateTask] = writers
+  if (edit.kind === 'add') {
+    const file = main.match(/\bshellQuickAdd-[\w-]+\.js/)?.[0]
+    if (!file || !patch.due || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(edit.id)) return 'rejected'
+    const api = (await load(file)).find(api => typeof api?.applyNotificationAdd === 'function')
+    if (!api || !current()) return
+    // Stock Quick Add deduplicates by task id. Retry the separate day-part write if interrupted.
+    const saved = await api.applyNotificationAdd(patch.due.date + ' ' + edit.text, edit.id)
+    if (saved !== edit.id) return 'rejected'
+  }
+  return db.transaction('rw', db.tables, async () => {
+    const key = 'wear-action-receipts'
+    const receipts = (await db.meta.get(key))?.value ?? []
+    if (receipts.includes(wear)) return 'applied'
+    const task = await db.tasks.get(edit.id)
+    const members = new Map((await db.memberships.toArray()).map(m => [m.projectId, m]))
+    if (!task || task.deleted_at || !canEditTask(task, members)) return 'rejected'
+    if (patch.project_id) {
+      const project = await db.projects.get(patch.project_id)
+      if (!project || project.archived || project.deleted_at || !canEditTask(patch, members)) return 'rejected'
+    }
+    if (patch.workspace_id && !await db.workspaces.get(patch.workspace_id)) return 'rejected'
+    if (!current()) return
+    await updateTask(task.id, patch)
+    await db.meta.put({ key, value: [...receipts.slice(-127), wear] })
+    return 'applied'
+  })
+}
+
+async function log(api, { habits, day, due }, { id, date, op, amount, wear }, today) {
+  const habit = habits.find(h => h.id === id)
+  if (!habit || !day || (date < today && date !== due && !editableDay(day, today))) return false
+  if (habit.goal) {
+    if (op === 'tiny') return false
+    const target = op === 'uncheck' ? 0 : amount ?? (wear ? habit.goal : undefined)
+    if (!Number.isFinite(target) || target < 0) return false
+    if (target === 0 ? !day.amount : day.amount >= target) return true
+    return !!await api.changeAmount(id, { exact: target }, { today, date })
+  }
+  if (amount != null) return false
+  const kept = day.state === 'done' || day.state === 'tiny'
+  const state = { check: 'done', tiny: 'tiny', uncheck: 'clear' }[op]
+  if (state === day.state || (!kept && op === 'uncheck')) return true
+  if (op === 'uncheck' && date === today) return !!await api.uncheckToday(id, Date.now(), today)
+  if (kept || due > date || (date < today && date !== due) || day.state === 'missed') {
+    return !!await api.setPastDay(id, date, state, Date.now(), today)
+  }
+  return !!await api.checkIn(id, op === 'tiny', { today: date })
+}
+
+function install(shell) {
+  const url = new URL(location.href)
+  let pending
+  let finished = false
+  window.opentodoShell = Object.freeze({
+    ...shell,
+    clearWidgets() {
+      pending = undefined
+      shell.clearWidgets()
+    },
+    publishWidget(json) {
+      pending = undefined
+      const data = JSON.parse(json)
+      if (Array.isArray(data.habits) || data.actions?.includes('habit-check')) return shell.publishWidget(json)
+      if (data.locked) {
+        if (!data.today) return shell.clearWidgets()
+        return shell.publishWidget(JSON.stringify({ ...data, habits: [] }))
+      }
+      if (data.locked !== false || !data.today || !Array.isArray(data.actions)) return shell.publishWidget(json)
+      const read = snapshot(data).then(({ habits }) => {
+        if (pending !== read) return
+        const enriched = JSON.stringify({ ...data, habits, actions: [...data.actions, 'habit-check'] })
+        if (enriched.length > 512 * 1024) return shell.publishWidget(json)
+        shell.publishWidget(enriched)
+        return data
+      }).catch(() => {
+        if (pending === read) shell.publishWidget(json)
+      })
+      pending = read
+    },
+    async backgroundDone(json) {
+      if (finished) return
+      finished = true
+      try {
+        const read = pending
+        const data = await read
+        const result = JSON.parse(json || '{}')
+        if (!data || read !== pending || result.failed || result.habits || result.wear) return
+        if (url.pathname === '/' && !url.search) {
+          if (await syncPending()) json = JSON.stringify({ ...result, syncPending: true })
+          return
+        }
+        const run = await intent(shell, url)
+        if (run?.edit) {
+          const status = await saveSchedule(run, () => read === pending)
+          if (status) json = JSON.stringify({ ...result, wear: { id: run.wear, status }, combinedRefresh: status === 'applied' })
+          return
+        }
+        if (!run || !/^\d{4}-\d{2}-\d{2}$/.test(run.date) || run.date > data.today) return
+        const api = await actions()
+        if (!api || pending !== read) return
+        const before = await snapshot(data, run)
+        if (pending !== read || !await log(api, before, run, data.today)) return
+        if (run.wear) {
+          result.wear = { id: run.wear, status: 'applied' }
+          result.combinedRefresh = true
+        } else {
+          result.habits = [run.entry]
+          result.syncPending = true
+        }
+        json = JSON.stringify(result)
+        // The worker tears down the page on backgroundDone. Publish the saved state first.
+        if (read === pending) window.opentodoShell.publishWidget(JSON.stringify(data))
+        await pending
+        if (!run.wear && await waitForSync()) {
+          delete result.syncPending
+          json = JSON.stringify(result)
+          await pending
+        }
+      } catch {
+        // Missing module or failed op. Leave the action unacknowledged for the worker.
+      } finally {
+        shell.backgroundDone(json)
+      }
+    },
+  })
+}
+
+if (window === window.top && window.opentodoShell) install(window.opentodoShell)

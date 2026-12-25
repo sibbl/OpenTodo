@@ -97,6 +97,15 @@
         </activity>
 
         <activity
+            android:name=".QuickAddPanelActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="app.opentodo.quickadd"
+            android:theme="@style/Theme.OpenTodo.Capture"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".SetupActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
@@ -141,6 +150,30 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Raw launcher gesture shortcuts from earlier versions retained this explicit component. -->
+        <activity
+            android:name=".LegacyQuickAddShortcutActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <activity-alias
+            android:name=".QuickAddOverlayActivity"
+            android:exported="true"
+            android:targetActivity=".LegacyQuickAddShortcutActivity" />
+
+        <!-- android-notification-actions: notification action settings. -->
+
+        <activity
+            android:name=".NotificationActionsActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenTodo.Picker" />
 
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <receiver android:name=".FocusEndReceiver" android:exported="false" />
@@ -189,6 +222,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
         <!-- android-widget-menu: floating overflow menu for list widgets (Refresh, Configure, Open). -->
+        <receiver android:name=".WidgetMenuLauncher" android:exported="false" />
         <activity
             android:name=".WidgetMenuActivity"
             android:excludeFromRecents="true"
@@ -255,6 +289,29 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+
+        <!-- android-view-widget: configurable Workspace & View widget; picker acts only for ViewWidget ids. -->
+        <receiver android:name=".ViewWidget" android:exported="false" android:label="@string/widget_view">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_view" />
+        </receiver>
+        <service
+            android:name=".ViewListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <activity
+            android:name=".ViewConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenTodo.Picker">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver android:name=".CalendarWidget" android:exported="false" android:label="@string/widget_calendar">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -267,6 +324,26 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick_add" />
         </receiver>
+        <!-- android-quick-add-presets: configures a Quick add widget or creates a launcher-bindable
+             Add task shortcut (e.g. swipe-up gesture). Exported so launchers reach it. -->
+        <activity
+            android:name=".QuickAddConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcut_add"
+            android:label="@string/widget_quick_add_label"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenTodo.Picker"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <!-- android-habit-widget: resizable single-habit check-in widget, its habit picker, and the all-habits list widget. -->
         <receiver android:name=".HabitWidget" android:exported="false" android:label="@string/widget_habit">
             <intent-filter>
@@ -274,6 +351,16 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_habit" />
         </receiver>
+        <receiver android:name=".HabitsListWidget" android:exported="false" android:label="@string/widget_habits">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_habits_list" />
+        </receiver>
+        <service
+            android:name=".HabitsListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
         <activity
             android:name=".HabitPickActivity"
             android:excludeFromRecents="true"

@@ -37,6 +37,7 @@ public enum ShellCapability: String, Codable, CaseIterable, Sendable {
     case listMove = "list-move"
     case rowDetails = "row-details"
     case capture
+    case wearAction = "wear-action"
 }
 
 /// The answer of `scheduleReminders`: whether the shell may show notifications.

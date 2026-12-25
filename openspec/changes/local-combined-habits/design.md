@@ -1,0 +1,6 @@
+# Decisions
+
+1. Package an adapter in combined debug builds only. Run it at the configured origin alongside the shell bridge. Reuse shellHabits from the web engine to avoid duplicating streak and amount logic in Kotlin. Read a single IndexedDB snapshot without upgrading or writing the database.
+2. Load the running web app's own habitActions module in a hidden run. The server's REST log can answer a different day on overdue series. The web engine uses its own op log, including offline when cached, and syncs across devices. Preserve dated absolute intents on retry. Resolve the module from the same-origin entry point, since its filename differs between release binaries. If it is unavailable, leave the action unacknowledged for the worker to retry.
+3. Defer to a web app that already publishes habits, including an empty array. A lock or reset invalidates unfinished reads. No new dependencies, server routes, first-load bytes or screens.
+4. For a schedule edit on a stock release without Wear support, use the same local-only bridge to locate the running engine's task writer. Require an unlocked publication and validate the edit mask and permissions. Commit the receipt and operation together, then request a fresh publication. An unsupported bundle must never acknowledge a write. Prefer native acknowledgements when available.
