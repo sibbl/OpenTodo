@@ -37,7 +37,8 @@ if (combinedHabits) {
         outputs.file(js)
         commandLine("node", "scripts/build-combined-habits.mjs", js)
     }
-    tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(bundle) }
+    // Both packaging and lint consume the generated debug assets.
+    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(bundle) }
 }
 
 android {

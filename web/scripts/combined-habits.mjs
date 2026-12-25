@@ -182,14 +182,18 @@ function install(shell) {
   const url = new URL(location.href)
   let pending
   let finished = false
+  let published
+  const firstPublication = new Promise(resolve => { published = resolve })
   window.opentodoShell = Object.freeze({
     ...shell,
     clearWidgets() {
       pending = undefined
+      published()
       shell.clearWidgets()
     },
     publishWidget(json) {
       pending = undefined
+      published()
       const data = JSON.parse(json)
       if (Array.isArray(data.habits) || data.actions?.includes('habit-check')) return shell.publishWidget(json)
       if (data.locked) {
@@ -212,14 +216,25 @@ function install(shell) {
       if (finished) return
       finished = true
       try {
+        const result = JSON.parse(json || '{}')
+        // Stock servers debounce the first publication. It can arrive after
+        // backgroundDone on a busy device. A clear or lock ends the wait too.
+        if (!pending && !result.habits && !result.failed && shell.capabilities.includes('background') &&
+            url.pathname === '/habits' && url.searchParams.has('habit')) {
+          let timeout
+          await Promise.race([firstPublication, new Promise(resolve => { timeout = setTimeout(resolve, 3000) })])
+          clearTimeout(timeout)
+        }
         const read = pending
         const data = await read
-        const result = JSON.parse(json || '{}')
-        if (!data || read !== pending || result.failed || result.habits || result.wear) return
-        if (url.pathname === '/' && !url.search) {
-          if (await syncPending()) json = JSON.stringify({ ...result, syncPending: true })
+        if (result.failed || result.habits || result.wear) return
+        // A sync-only run can finish before the first widget publication too.
+        // The outbox alone tells us whether Android should try again.
+        if (shell.capabilities.includes('background') && url.pathname === '/' && !url.search) {
+          if (await syncPending().catch(() => true)) json = JSON.stringify({ ...result, syncPending: true })
           return
         }
+        if (!data || read !== pending) return
         const run = await intent(shell, url)
         if (run?.edit) {
           const status = await saveSchedule(run, () => read === pending)

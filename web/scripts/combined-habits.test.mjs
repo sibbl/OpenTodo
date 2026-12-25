@@ -46,7 +46,7 @@ async function fixture(background = false, syncOnly = false) {
   const location = new URL(syncOnly ? 'https://example.test/' : 'https://example.test/habits?habit=a@' + today + ':check')
   const requests = []
   const document = { querySelector: () => { requests.push('module'); return null } }
-  runInNewContext(script, { URL, location, window, indexedDB, document })
+  runInNewContext(script, { URL, location, window, indexedDB, document, setTimeout, clearTimeout })
   const shell = window.opentodoShell
   return { shell, messages, requests, publish: data => shell.publishWidget(JSON.stringify(data)) }
 }
@@ -91,9 +91,19 @@ test('unavailable engine never acknowledges a check-in', async () => {
   assert.equal(messages.at(-1), undefined)
 })
 
-test('a sync-only refresh with unsent work asks for another sync without replaying the check-in', async () => {
-  const { shell, messages, requests, publish } = await fixture(true, true)
+test('a late first publication still reaches the habit action before the worker closes', async () => {
+  const { shell, messages, requests, publish } = await fixture(true)
+  const done = shell.backgroundDone()
   publish(publication)
+  await done
+  assert.deepEqual(requests, ['module'])
+  assert.equal(messages[0].habits[0].title, 'Read')
+  assert.equal(messages.at(-1), undefined)
+})
+
+for (const ready of [true, false]) test('a sync-only refresh retries unsent work even if widget publication is ' + (ready ? 'ready' : 'late'), async () => {
+  const { shell, messages, requests, publish } = await fixture(true, true)
+  if (ready) publish(publication)
   await shell.backgroundDone()
   assert.deepEqual(requests, [])
   assert.deepEqual(JSON.parse(messages.at(-1)), { syncPending: true })
