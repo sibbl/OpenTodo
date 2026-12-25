@@ -237,7 +237,7 @@ The app appears in Android's share menu for links, text, photos and files, also 
 
 ## Widgets
 
-Long-press the home screen, choose **Widgets** and drag a widget from OpenTodo. You can resize each one. Widgets follow the phone's light or dark theme. On Android 12 and later, widgets also use the background, text and accent colours of your [custom theme](themes.md). Where the **⋯** menu is available, use it to refresh the widget, open it in the app or choose a fixed **Theme**.
+Long-press the home screen, choose **Widgets** and drag a widget from OpenTodo. You can resize each one. Widgets follow the phone's light or dark theme. On Android 12 and later, widgets also use the background, text and accent colours of your [custom theme](themes.md). Where the **⋯** menu is available, use it to refresh the widget, open it in the app or choose a fixed **Theme**. The menu opens and closes in place beside the button. Tap outside it or press Back to dismiss it.
 
 **View** combines lists in one widget. Select **Today**, **Upcoming** or **Inbox**, then tap the workspace name or arrow beside each selected view to choose its workspaces. For example, show today's tasks from Home alongside your Work inbox. [All workspaces](all-workspaces.md) follows **Show in All workspaces** in Settings. You can also select specific workspaces, including ones hidden from All.
 
