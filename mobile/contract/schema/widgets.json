@@ -42,6 +42,10 @@
         "project": {
           "type": "string"
         },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        },
         "priority": {
           "type": "integer"
         },
@@ -50,6 +54,10 @@
         },
         "deadline": {
           "type": "string"
+        },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
         },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
@@ -86,11 +94,19 @@
         "project": {
           "type": "string"
         },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        },
         "priority": {
           "type": "integer"
         },
         "deadline": {
           "type": "string"
+        },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
         },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
@@ -125,6 +141,10 @@
         "deadline": {
           "type": "string"
         },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
+        },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
         }
@@ -158,6 +178,10 @@
         },
         "deadline": {
           "type": "string"
+        },
+        "dayPart": {
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
         },
         "subtasks": {
           "$ref": "#/$defs/ShellWidgetSubtasks"
@@ -335,6 +359,10 @@
         "name": {
           "type": "string"
         },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        },
         "count": {
           "type": "integer"
         },
@@ -354,6 +382,105 @@
       "additionalProperties": false,
       "x-since": 0
     },
+    "ShellWidgetWorkspace": {
+      "description": "One workspace for workspace-scoped widgets (android-view-widget D1). Locked: id only, no name.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "hidden": {
+          "const": true,
+          "description": "Excluded from All workspaces. Still available for an explicit selection. Omitted while locked."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "x-since": 4
+    },
+    "ShellWidgetLabel": {
+      "description": "One label for Quick add presets (android-quick-add-presets D1). Locked: id only, no name.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "x-since": 4
+    },
+    "ShellWidgetWorkspaceInbox": {
+      "description": "One workspace's Inbox slice for workspace-scoped widgets (android-view-widget D1). Locked: workspaceId and count, no rows.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "count": {
+          "type": "integer"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetInboxRow"
+          },
+          "maxItems": 50
+        },
+        "todayCount": {
+          "type": "integer"
+        },
+        "doneToday": {
+          "description": "Completions Statistics counts today in this workspace, omitted while locked.",
+          "type": "integer"
+        },
+        "todayTasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetTodayRow"
+          },
+          "maxItems": 50
+        },
+        "upcoming": {
+          "$ref": "#/$defs/ShellWidgetUpcoming"
+        },
+        "views": {
+          "description": "Saved lists evaluated within this workspace, omitted while locked.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetProject"
+          },
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "workspaceId",
+        "count",
+        "tasks"
+      ],
+      "additionalProperties": false,
+      "x-since": 4
+    },
     "ShellWidgetBadge": {
       "description": "The app icon badge (ios-app-icon-badge D1): the count of each of the next 7 days for this device's Count setting; no counts clears the badge.",
       "type": "object",
@@ -372,11 +499,12 @@
       "x-since": 0
     },
     "ShellWidgetAction": {
-      "description": "What a widget may ask of the web app (android-widget-list D3): `complete` opens `/?complete=<id>`; `complete-on` lets a tick name its occurrence, `<id>@<due>`.",
+      "description": "What a widget may ask of the web app (android-widget-list D3): `complete` opens `/?complete=<id>`; `complete-on` lets a tick name its occurrence, `<id>@<due>`; `habit-check` opens `/?habit=<id>@<date>:check|uncheck`.",
       "type": "string",
       "enum": [
         "complete",
-        "complete-on"
+        "complete-on",
+        "habit-check"
       ],
       "x-since": 0
     },
@@ -415,6 +543,11 @@
           "maxLength": 10,
           "description": "The logical today, `YYYY-MM-DD`."
         },
+        "snoozeUntil": {
+          "type": "boolean",
+          "x-since": 4,
+          "description": "The background engine accepts an absolute reminder snooze instant."
+        },
         "dayStart": {
           "type": "integer",
           "description": "The minutes after midnight the day starts."
@@ -446,12 +579,48 @@
           },
           "maxItems": 50
         },
+        "workspaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetWorkspace"
+          },
+          "maxItems": 50
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetLabel"
+          },
+          "maxItems": 200
+        },
+        "workspaceInboxes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetWorkspaceInbox"
+          },
+          "maxItems": 50
+        },
         "deadlineDates": {
           "const": true,
           "description": "The account shows deadlines as dates (deadline-dates D1); absent when off."
         },
         "badge": {
           "$ref": "#/$defs/ShellWidgetBadge"
+        },
+        "habits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetHabit"
+          },
+          "maxItems": 50
+        },
+        "wearDayParts": {
+          "type": "boolean",
+          "description": "Offer Morning and Afternoon in the Wear task composer."
+        },
+        "wearQuickAddDestination": {
+          "type": "boolean",
+          "description": "The web app accepts explicit workspace and project identifiers on background quick add."
         }
       },
       "required": [
@@ -463,6 +632,120 @@
       ],
       "additionalProperties": false,
       "x-since": 0
+    },
+    "ShellWidgetHabitDayState": {
+      "description": "One day's state in the Habit widget's history grid (android-habit-widget D1).",
+      "type": "string",
+      "enum": [
+        "blank",
+        "done",
+        "tiny",
+        "partial",
+        "skipped",
+        "missed",
+        "rest",
+        "pending",
+        "upcoming"
+      ],
+      "x-since": 4
+    },
+    "ShellWidgetHabitDay": {
+      "description": "One day cell of a Habit widget's 28-day history.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "state": {
+          "$ref": "#/$defs/ShellWidgetHabitDayState"
+        }
+      },
+      "required": [
+        "day",
+        "state"
+      ],
+      "additionalProperties": false,
+      "x-since": 4
+    },
+    "ShellWidgetHabitState": {
+      "description": "Where a habit's current occurrence stands today.",
+      "type": "string",
+      "enum": [
+        "kept",
+        "due",
+        "later"
+      ],
+      "x-since": 4
+    },
+    "ShellWidgetHabit": {
+      "description": "One habit for the Habit widget (android-habit-widget D1). Locked: id, checked and streak only, no title, unit or days.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "title": {
+          "type": "string"
+        },
+        "checked": {
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/$defs/ShellWidgetHabitState"
+        },
+        "streak": {
+          "type": "integer"
+        },
+        "best": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "goal": {
+          "type": "number"
+        },
+        "nextAmount": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "target": {
+          "type": "integer"
+        },
+        "period": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "kept": {
+          "type": "integer"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "days": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShellWidgetHabitDay"
+          },
+          "maxItems": 28
+        }
+      },
+      "required": [
+        "id",
+        "checked",
+        "streak"
+      ],
+      "additionalProperties": false,
+      "x-since": 4
     }
   },
   "x-methods": {

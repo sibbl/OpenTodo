@@ -202,6 +202,10 @@ export const DEFS: Record<string, Node> = {
       "launch": {
         "type": "boolean"
       },
+      "webSwipes": {
+        "type": "boolean",
+        "x-since": 4
+      },
       "list": {
         "type": "boolean"
       },
@@ -1229,6 +1233,39 @@ export const DEFS: Record<string, Node> = {
     "additionalProperties": false,
     "x-since": 1
   },
+  "ShellQuickAddPresetRequest": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16000
+      }
+    },
+    "required": [
+      "path"
+    ],
+    "additionalProperties": false,
+    "x-since": 4
+  },
+  "ShellQuickAddPresetDraft": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "$ref": "#/$defs/ShellIntentStatus"
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 4000
+      }
+    },
+    "required": [
+      "status",
+      "text"
+    ],
+    "additionalProperties": false,
+    "x-since": 4
+  },
   "ShellQuickAddRange": {
     "type": "object",
     "properties": {
@@ -2005,7 +2042,8 @@ export const DEFS: Record<string, Node> = {
       "list-move",
       "row-details",
       "capture",
-      "battery-settings"
+      "battery-settings",
+      "wear-action"
     ],
     "x-since": 0
   },
@@ -2275,6 +2313,10 @@ export const DEFS: Record<string, Node> = {
       "project": {
         "type": "string"
       },
+      "workspaceId": {
+        "type": "string",
+        "maxLength": 200
+      },
       "priority": {
         "type": "integer"
       },
@@ -2282,6 +2324,9 @@ export const DEFS: Record<string, Node> = {
         "type": "boolean"
       },
       "deadline": {
+        "type": "string"
+      },
+      "dayPart": {
         "type": "string"
       },
       "subtasks": {
@@ -2318,10 +2363,17 @@ export const DEFS: Record<string, Node> = {
       "project": {
         "type": "string"
       },
+      "workspaceId": {
+        "type": "string",
+        "maxLength": 200
+      },
       "priority": {
         "type": "integer"
       },
       "deadline": {
+        "type": "string"
+      },
+      "dayPart": {
         "type": "string"
       },
       "subtasks": {
@@ -2355,6 +2407,9 @@ export const DEFS: Record<string, Node> = {
       "deadline": {
         "type": "string"
       },
+      "dayPart": {
+        "type": "string"
+      },
       "subtasks": {
         "$ref": "#/$defs/ShellWidgetSubtasks"
       }
@@ -2386,6 +2441,9 @@ export const DEFS: Record<string, Node> = {
         "type": "integer"
       },
       "deadline": {
+        "type": "string"
+      },
+      "dayPart": {
         "type": "string"
       },
       "subtasks": {
@@ -2555,6 +2613,10 @@ export const DEFS: Record<string, Node> = {
       "name": {
         "type": "string"
       },
+      "workspaceId": {
+        "type": "string",
+        "maxLength": 200
+      },
       "count": {
         "type": "integer"
       },
@@ -2573,6 +2635,99 @@ export const DEFS: Record<string, Node> = {
     ],
     "additionalProperties": false,
     "x-since": 0
+  },
+  "ShellWidgetWorkspace": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "name": {
+        "type": "string"
+      },
+      "default": {
+        "type": "boolean"
+      },
+      "hidden": {
+        "const": true
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false,
+    "x-since": 4
+  },
+  "ShellWidgetLabel": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "name": {
+        "type": "string"
+      },
+      "workspaceId": {
+        "type": "string",
+        "maxLength": 200
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false,
+    "x-since": 4
+  },
+  "ShellWidgetWorkspaceInbox": {
+    "type": "object",
+    "properties": {
+      "workspaceId": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "count": {
+        "type": "integer"
+      },
+      "tasks": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShellWidgetInboxRow"
+        },
+        "maxItems": 50
+      },
+      "todayCount": {
+        "type": "integer"
+      },
+      "doneToday": {
+        "type": "integer"
+      },
+      "todayTasks": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShellWidgetTodayRow"
+        },
+        "maxItems": 50
+      },
+      "upcoming": {
+        "$ref": "#/$defs/ShellWidgetUpcoming"
+      },
+      "views": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShellWidgetProject"
+        },
+        "maxItems": 50
+      }
+    },
+    "required": [
+      "workspaceId",
+      "count",
+      "tasks"
+    ],
+    "additionalProperties": false,
+    "x-since": 4
   },
   "ShellWidgetBadge": {
     "type": "object",
@@ -2594,7 +2749,8 @@ export const DEFS: Record<string, Node> = {
     "type": "string",
     "enum": [
       "complete",
-      "complete-on"
+      "complete-on",
+      "habit-check"
     ],
     "x-since": 0
   },
@@ -2631,6 +2787,10 @@ export const DEFS: Record<string, Node> = {
         "type": "string",
         "maxLength": 10
       },
+      "snoozeUntil": {
+        "type": "boolean",
+        "x-since": 4
+      },
       "dayStart": {
         "type": "integer"
       },
@@ -2660,11 +2820,45 @@ export const DEFS: Record<string, Node> = {
         },
         "maxItems": 50
       },
+      "workspaces": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShellWidgetWorkspace"
+        },
+        "maxItems": 50
+      },
+      "labels": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShellWidgetLabel"
+        },
+        "maxItems": 200
+      },
+      "workspaceInboxes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShellWidgetWorkspaceInbox"
+        },
+        "maxItems": 50
+      },
       "deadlineDates": {
         "const": true
       },
       "badge": {
         "$ref": "#/$defs/ShellWidgetBadge"
+      },
+      "habits": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShellWidgetHabit"
+        },
+        "maxItems": 50
+      },
+      "wearDayParts": {
+        "type": "boolean"
+      },
+      "wearQuickAddDestination": {
+        "type": "boolean"
       }
     },
     "required": [
@@ -2676,6 +2870,116 @@ export const DEFS: Record<string, Node> = {
     ],
     "additionalProperties": false,
     "x-since": 0
+  },
+  "ShellWidgetHabitDayState": {
+    "type": "string",
+    "enum": [
+      "blank",
+      "done",
+      "tiny",
+      "partial",
+      "skipped",
+      "missed",
+      "rest",
+      "pending",
+      "upcoming"
+    ],
+    "x-since": 4
+  },
+  "ShellWidgetHabitDay": {
+    "type": "object",
+    "properties": {
+      "day": {
+        "type": "string",
+        "maxLength": 10
+      },
+      "state": {
+        "$ref": "#/$defs/ShellWidgetHabitDayState"
+      }
+    },
+    "required": [
+      "day",
+      "state"
+    ],
+    "additionalProperties": false,
+    "x-since": 4
+  },
+  "ShellWidgetHabitState": {
+    "type": "string",
+    "enum": [
+      "kept",
+      "due",
+      "later"
+    ],
+    "x-since": 4
+  },
+  "ShellWidgetHabit": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "title": {
+        "type": "string"
+      },
+      "checked": {
+        "type": "boolean"
+      },
+      "state": {
+        "$ref": "#/$defs/ShellWidgetHabitState"
+      },
+      "streak": {
+        "type": "integer"
+      },
+      "best": {
+        "type": "integer"
+      },
+      "amount": {
+        "type": "number"
+      },
+      "goal": {
+        "type": "number"
+      },
+      "nextAmount": {
+        "type": "number"
+      },
+      "step": {
+        "type": "number"
+      },
+      "unit": {
+        "type": "string",
+        "maxLength": 40
+      },
+      "target": {
+        "type": "integer"
+      },
+      "period": {
+        "type": "string",
+        "maxLength": 10
+      },
+      "kept": {
+        "type": "integer"
+      },
+      "color": {
+        "type": "string",
+        "maxLength": 40
+      },
+      "days": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ShellWidgetHabitDay"
+        },
+        "maxItems": 28
+      }
+    },
+    "required": [
+      "id",
+      "checked",
+      "streak"
+    ],
+    "additionalProperties": false,
+    "x-since": 4
   }
 }
 
@@ -2763,6 +3067,11 @@ export const CHANNEL: Record<'views' | 'intents' | 'events', Record<string, { si
       "since": 1,
       "args": "ShellUndo",
       "data": "ShellIntentResult"
+    },
+    "quick-add-preset": {
+      "since": 4,
+      "args": "ShellQuickAddPresetRequest",
+      "data": "ShellQuickAddPresetDraft"
     },
     "quick-add": {
       "since": 1,

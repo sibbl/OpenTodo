@@ -296,6 +296,7 @@ final class FrameController: NSObject, UIGestureRecognizerDelegate {
     /// The list the layer draws.
     private let layer: ListLayer
     /// The page says its route is a list the `list` view draws.
+    private var webSwipes = false
     private var topList = false
     /// The route whose own page the person asked for over its native list: the page shows until the route changes.
     private var peek: String?
@@ -824,6 +825,7 @@ final class FrameController: NSObject, UIGestureRecognizerDelegate {
     /// The native list for the screen on top: Today on Today, a list's own for a route the page
     /// says is a list (native-lists-ios D1), none on a page or under the list's own page.
     private var wantedList: ListSurface? {
+        if webSwipes { return nil }
         if let coldList { return coldList }
         guard hosted, onServerPage, let top = stack.top else { return nil }
         // A task in the detail pane: its list stays beside it (D3).
@@ -924,6 +926,7 @@ final class FrameController: NSObject, UIGestureRecognizerDelegate {
         ui.current = FrameUi.tabOf(n.route)
         ui.barItem = n.barItem
         coldList = nil
+        webSwipes = n.webSwipes == true
         topList = n.list == true
         if depth == 0 { paneList = (topList || FrameUi.tabOf(n.route) == .today) ? n.route : nil }
         if peek != n.route { peek = nil }

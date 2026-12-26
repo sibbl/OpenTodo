@@ -1,0 +1,1 @@
+- **Today widget on Android 12 and later.** Returning to the home screen could show the new count above an old task list. The rows now refresh with the header.

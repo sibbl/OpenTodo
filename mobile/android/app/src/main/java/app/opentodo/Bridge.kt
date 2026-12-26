@@ -29,6 +29,8 @@ class Bridge(
     private val context: Context,
     private val origin: String,
     private val host: Host?,
+    val channel: SurfaceChannel? = if (host != null) SurfaceChannel() else null,
+    private val wearAction: String? = null,
     private val backgroundDone: ((String?) -> Unit)? = null,
 ) {
     interface Host {
@@ -81,14 +83,11 @@ class Bridge(
          * could not answer. The default refuses.
          */
         fun confirmAppLock(done: (Boolean) -> Unit) = done(false)
+        /** android-notification-actions: opens the native reminder notification actions sheet from Settings. */
+        fun openNotificationActions() {}
     }
 
     private val main = Handler(Looper.getMainLooper())
-
-    /**
-     * bridge-contract D4: the version 2 channel, for the native surfaces of the visible app.
-     */
-    val channel: SurfaceChannel? = if (host != null) SurfaceChannel() else null
 
     /** native-kit D2: the account's theme for the native surfaces, kept from the channel's `theme` events. */
     val theme: KitTheme = KitTheme(object : ThemeStore {
@@ -115,7 +114,7 @@ class Bridge(
         biometric = host != null && BiometricKeyStore.available(context),
         surfaces = channel != null,
         appLock = host != null && AppLock.secure(context),
-    )
+    ) + if (host == null && backgroundDone != null && wearAction != null) listOf("wear-action") else emptyList()
 
     /** False on a WebView too old for origin-restricted injection: the app then runs as the plain web app. */
     fun install(webView: WebView): Boolean {
@@ -134,7 +133,11 @@ class Bridge(
                 ch.receive(message.data ?: return@addWebMessageListener)
             }
         }
-        WebViewCompat.addDocumentStartJavaScript(webView, script(BuildConfig.VERSION_NAME, capabilities(), BuildConfig.PLAY_BUILD, context.resources.configuration.fontScale), rules)
+        val bridge = script(BuildConfig.VERSION_NAME, capabilities(), BuildConfig.PLAY_BUILD, context.resources.configuration.fontScale)
+        val adapter = if (BuildConfig.DEBUG && "-combined-wear-" in BuildConfig.VERSION_NAME) {
+            context.assets.open("combined-habits.js").bufferedReader().use { it.readText() }
+        } else ""
+        WebViewCompat.addDocumentStartJavaScript(webView, bridge + "\n" + adapter, rules)
         return true
     }
 
@@ -146,8 +149,10 @@ class Bridge(
         val answer = { value: Any? -> if (id > 0) main.post { reply.postMessage(JSONObject().put("id", id).put("result", value ?: JSONObject.NULL).toString()) } }
         when (msg.optString("method")) {
             "scheduleReminders" -> scheduleReminders(args.optString(0, "[]"), answer)
+            "withdrawReminders" -> Notifier.withdrawCompleted(context, args.optString(0, ""))
             "scheduleGeofences" -> scheduleGeofences(args.optString(0, ""), answer)
             "testNotification" -> answer(Notifier.test(context))
+            "clearWidgets" -> WidgetStore.clear(context)
             "publishWidget" -> WidgetStore.publish(context, args.optString(0, ""))
             // focus-live-activity D1: the whole session each time; only the visible app has a session to show.
             "publishFocus" -> if (host != null) Focus.publish(context, args.optString(0, ""))
@@ -185,10 +190,16 @@ class Bridge(
             "batteryRestricted" -> answer(batteryRestricted(context))
             "openBatterySettings" -> if (host != null) main.post { host.openBatterySettings() }
             // android-quick-add-notification D4: an optional JSON of what the run saved, `{"added": [ids]}`.
+            "wearAction" -> answer(if (host == null && backgroundDone != null) wearAction else null)
             "backgroundDone" -> if (host == null) backgroundDone?.invoke(args.optString(0, "").ifEmpty { null })
             // shell-reveal-on-paint D2: only the visible app has a launch screen to end.
             "painted" -> if (host != null) main.post { host.painted() }
             "textScaleApplied" -> if (host != null) main.post { host.textScaleApplied() }
+            "confirmSnooze" -> if (host != null) main.post {
+                ReminderActions.run(context, args.optString(0), ReminderNotificationAction.SNOOZE_UNTIL.wire,
+                    args.optLong(1), args.optLong(2))
+            }
+            "openNotificationActions" -> if (host != null) main.post { host.openNotificationActions() }
             // shell-push D5: only the visible app may start the distributor's link screen (host).
             "pushSubscribe" -> args.optString(0).let { vapid -> main.post { Push.subscribe(context, host, vapid) { answer(it) } } }
             "pushState" -> answer(Push.stateJson(context))
@@ -248,14 +259,14 @@ class Bridge(
          * The capability list, by what the bridge has: geofences never in the Play build,
          * what needs a screen only in the visible app, `background` only in the hidden run.
          */
-        fun capabilityList(play: Boolean, hasScreen: Boolean, background: Boolean, sdkInt: Int, biometric: Boolean, surfaces: Boolean = true, appLock: Boolean = false): List<String> {
-            val caps = mutableListOf("reminders", "widgets")
+        fun capabilityList(play: Boolean, hasScreen: Boolean, background: Boolean, sdkInt: Int, biometric: Boolean, surfaces: Boolean = hasScreen, appLock: Boolean = false): List<String> {
+            val caps = mutableListOf("reminders", "widgets", "withdraw-reminders")
             if (!play) caps += "geofences"
             // shell-push D5: also a background run, which reads pushState to notice a new endpoint.
             caps += "push"
             if (hasScreen) caps += listOf("share", "links", "obsidian-links", "app-links", "system-bars", "microphone", "files", "haptics", "completion-sound", "first-paint", "focus", "quick-add-notification", "root-back")
             // bridge-contract D4: the version 2 channel, with `schema` in the page script.
-            if (surfaces && hasScreen) caps += "surfaces"
+            if (surfaces && !background) caps += "surfaces"
             // native-chrome-android: the native frame, over the same channel.
             if (surfaces && hasScreen) caps += "frame"
             // native-list-reorder: the native lists send the list's route with a drag's `reorder`.
@@ -346,8 +357,10 @@ class Bridge(
                 capabilities: Object.freeze(${JSONArray(caps)}),
                 textScale: ${textScaleLiteral(textScale)},${if ("surfaces" in caps) "\n                schema: ${Contract.VERSION}," else ""}
                 scheduleReminders: function (json) { return call('scheduleReminders', [String(json)]) },
+                withdrawReminders: function (json) { send('withdrawReminders', [String(json)]) },
                 scheduleGeofences: function (json) { return call('scheduleGeofences', [String(json)]) },
                 testNotification: function () { return call('testNotification', []) },
+                clearWidgets: function () { send('clearWidgets', []) },
                 publishWidget: function (json) { send('publishWidget', [String(json)]) },
                 publishFocus: function (json) { send('publishFocus', [String(json)]) },
                 biometricStore: function (key) { return call('biometricStore', [String(key)]) },
@@ -361,10 +374,13 @@ class Bridge(
                 saveFile: function (json) { return call('saveFile', [String(json)]) },
                 haptic: function (kind) { send('haptic', [String(kind)]) },
                 playCompletionSound: function () { send('playCompletionSound', []) },
+                openNotificationActions: function () { send('openNotificationActions', []) },
+                confirmSnooze: function (id, at, until) { send('confirmSnooze', [String(id), at, until]) },
                 openAlarmSettings: function () { send('openAlarmSettings', []) },
                 batteryRestricted: function () { return call('batteryRestricted', []) },
                 openBatterySettings: function () { send('openBatterySettings', []) },
                 allowUrgentAlarms: function () { send('allowUrgentAlarms', []) },
+                wearAction: function () { return call('wearAction', []) },
                 backgroundDone: function (json) { send('backgroundDone', json == null ? [] : [String(json)]) },
                 painted: function () { send('painted', []) },
                 textScaleApplied: function () { send('textScaleApplied', []) },

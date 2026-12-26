@@ -82,6 +82,7 @@ class Frame(private val activity: Activity, private val root: FrameLayout, priva
     /** The native list on screen now, if any; the layer draws it. */
     private var current by mutableStateOf<ListSurface?>(null)
     /** The page says its route is a list the `list` view draws (D5). */
+    private var webSwipes = false
     private var topList = false
     /** The route whose own page the person asked for over its native list (its note): the page shows until the route changes. */
     private var peek: String? = null
@@ -457,6 +458,7 @@ class Frame(private val activity: Activity, private val root: FrameLayout, priva
 
     /** The native list for the screen on top: Today on Today, a list's own for a route the page says is a list (D5). */
     private fun wantedList(): ListSurface? {
+        if (webSwipes) return null
         coldList?.let { return it }
         val top = stack.top ?: return null
         // Beside a task in the detail pane: the list it was opened from (D3).
@@ -581,6 +583,7 @@ class Frame(private val activity: Activity, private val root: FrameLayout, priva
         ui.current = FrameUi.tabOf(n.route)
         ui.barItem = n.barItem
         coldList = null
+        webSwipes = n.webSwipes == true
         topList = n.list == true
         if (topList) listRoutes.add(n.route)
         if (peek != n.route) peek = null

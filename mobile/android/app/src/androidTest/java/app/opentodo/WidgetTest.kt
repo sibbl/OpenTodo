@@ -4,14 +4,19 @@ import android.app.ActivityOptions
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -42,13 +47,20 @@ class WidgetTest {
         server = FakeServer()
         Prefs(context).server = server.origin
         shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
-        val grant = shell("appwidget grantbind --package ${context.packageName} --user ${android.os.Process.myUserHandle().hashCode()}")
-        val manager = AppWidgetManager.getInstance(context)
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             host = AppWidgetHost(context, HOST_ID)
             host.startListening()
+        }
+        bind(TodayWidget::class.java)
+    }
+
+    private fun bind(provider: Class<*>) {
+        val grant = shell("appwidget grantbind --package ${context.packageName} --user ${android.os.Process.myUserHandle().hashCode()}")
+        val manager = AppWidgetManager.getInstance(context)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            if (widgetId != 0) host.deleteAppWidgetId(widgetId)
             widgetId = host.allocateAppWidgetId()
-            assertTrue("bind allowed (grantbind said: \"$grant\")", manager.bindAppWidgetIdIfAllowed(widgetId, ComponentName(context, TodayWidget::class.java)))
+            assertTrue("bind allowed (grantbind said: \"$grant\")", manager.bindAppWidgetIdIfAllowed(widgetId, ComponentName(context, provider)))
             view = host.createView(context, widgetId, manager.getAppWidgetInfo(widgetId))
         }
     }
@@ -118,6 +130,68 @@ class WidgetTest {
         assertTrue(lines().isEmpty())
     }
 
+    @Test fun viewRingUpdatesAndClearsProgressWhenThePublicationChanges() {
+        bind(ViewWidget::class.java)
+        val prefs = Prefs(context)
+        prefs.setWidgetView(widgetId, ViewWidgetConfig(mapOf("/today" to null, "/inbox" to setOf("w"))).toJson())
+        fun publish(done: String, count: Int = 1) = WidgetStore.publish(context, """{
+            "workspaces":[{"id":"w","name":"Work"}],
+            "workspaceInboxes":[{"workspaceId":"w","doneToday":$done,
+                "todayCount":$count,"todayTasks":[{"id":"a"}],"count":1,"tasks":[{"id":"a"}]}]
+        }""")
+        fun progress(done: Int) = context.getString(R.string.widget_ring_done, done, 3)
+        publish("2")
+        waitForWidget("one task across two lists") {
+            text(R.id.ring_count) == "1" && text(R.id.updated).startsWith(progress(2))
+        }
+        prefs.widgetPending = WidgetPending.toJson(mapOf("a" to System.currentTimeMillis()))
+        WidgetStore.redraw(context)
+        waitForWidget("one pending tick") {
+            text(R.id.ring_count) == "0" && text(R.id.updated).startsWith(progress(3))
+        }
+        prefs.widgetPending = null
+        publish("null")
+        waitForWidget("a count without progress") {
+            visible(R.id.ring_box) && !visible(R.id.ring) && text(R.id.ring_count) == "1" && !text(R.id.updated).contains(progress(3))
+        }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            assertTrue(view.findViewById<View>(R.id.ring_box).hasOnClickListeners())
+        }
+        publish("2")
+        waitForWidget("progress restored") { visible(R.id.ring) && text(R.id.updated).startsWith(progress(2)) }
+        publish("2", count = 60)
+        waitForWidget("no combined total for truncated lists") { !visible(R.id.ring_box) }
+    }
+
+    @Test fun mixedViewHighlightsOnlyOverdueDates() {
+        val prefs = Prefs(context)
+        prefs.setWidgetView(widgetId, ViewWidgetConfig(views = setOf("/today", "/upcoming")).toJson())
+        prefs.widget = """{
+            "tasks":[{"id":"late","date":"2026-10-20","overdue":true}],
+            "upcoming":{"tasks":[{"id":"next","date":"2026-10-23"}]}
+        }"""
+        val factory = ViewListFactory(context, widgetId)
+        factory.onDataSetChanged()
+        assertEquals(2, factory.count)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val row = factory.getViewAt(0).apply(context, FrameLayout(context))
+            val date = row.findViewById<TextView>(R.id.date)
+            assertEquals(context.getColor(R.color.overdue), date.currentTextColor)
+            factory.getViewAt(1).reapply(context, row)
+            assertEquals(View.VISIBLE, date.visibility)
+            assertEquals(context.getColor(R.color.widget_muted), date.currentTextColor)
+            factory.getViewAt(0).reapply(context, row)
+            assertEquals(context.getColor(R.color.overdue), date.currentTextColor)
+
+            prefs.setWidgetTheme(widgetId, WidgetTheme.DARK)
+            factory.onDataSetChanged()
+            factory.getViewAt(1).reapply(context, row)
+            assertEquals(WidgetTheme.DARK_PALETTE.muted, date.currentTextColor)
+            factory.getViewAt(0).reapply(context, row)
+            assertEquals(WidgetTheme.DARK_PALETTE.overdue, date.currentTextColor)
+        }
+    }
+
     @Test fun drawsTheTodayListAsAScrollingList() {
         val requests = server.paths.size
         WidgetStore.publish(context, """{"updatedAt":${System.currentTimeMillis()},"locked":false,"count":3,"overdue":1,"actions":["complete"],
@@ -140,6 +214,43 @@ class WidgetTest {
         assertEquals(requests, server.paths.size)
     }
 
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
+    @Test fun restoringTheTodayWidgetRefreshesTheVisibleRowsWithTheCount() {
+        ActivityScenario.launch(ComponentActivity::class.java).use { home ->
+            fun titles(): List<String> {
+                var titles = listOf<String>()
+                home.onActivity {
+                    val list = view.findViewById<ListView>(R.id.list) ?: return@onActivity
+                    titles = (0 until list.childCount).mapNotNull { i ->
+                        list.getChildAt(i).findViewById<TextView>(R.id.title)?.text?.toString()
+                    }
+                }
+                return titles
+            }
+
+            home.onActivity { it.setContentView(view) }
+            WidgetStore.publish(context, """{"updatedAt":1,"completed":{"today":0,"days":[]},"count":2,
+                "tasks":[{"id":"a","title":"Pay rent"},{"id":"b","title":"Call Ana"}]}""")
+            waitUntil("both tasks on the home screen") { titles() == listOf("Pay rent", "Call Ana") }
+
+            // The launcher keeps the view while detached and rebinds it after the list notification.
+            home.onActivity {
+                it.setContentView(FrameLayout(it))
+                host.stopListening()
+                host = object : AppWidgetHost(context, HOST_ID) {
+                    override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo) = view
+                }
+                host.startListening()
+            }
+            WidgetStore.publish(context, """{"updatedAt":2,"completed":{"today":1,"days":[]},"count":1,
+                "tasks":[{"id":"b","title":"Call the dentist"}]}""")
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            home.onActivity { it.setContentView(host.createView(context, widgetId, view.appWidgetInfo)) }
+            waitUntil("the new count") { text(R.id.ring_count) == "1" }
+            waitUntil("the new row on the home screen") { titles() == listOf("Call the dentist") }
+        }
+    }
+
     @Test fun anOlderWebAppGetsNoCircles() {
         WidgetStore.publish(context, """{"updatedAt":1,"locked":false,"count":1,"tasks":[{"id":"a","title":"Pay rent"}]}""")
         assertEquals(listOf(Line("Pay rent")), lines())
@@ -154,7 +265,10 @@ class WidgetTest {
         waitForWidget("the count") { text(R.id.count) == "1" }
         // One hidden run at the web app's completion address; the shell writes no task data.
         assertEquals("/?complete=a", server.waitForPath("/?complete=", timeoutMs = 60_000))
-        val runs = WorkManager.getInstance(context).getWorkInfosForUniqueWork("widget").get()
+        val work = WorkManager.getInstance(context)
+        val runs = work.getWorkInfosForUniqueWork("widget-local").get()
+        // The original chain is reserved for watch actions across upgrades.
+        assertTrue(work.getWorkInfosForUniqueWork("widget").get().isEmpty())
         assertEquals(1, runs.size)
         assertTrue(runs[0].state != WorkInfo.State.CANCELLED)
         // The next publication without the task confirms it; a later one that lists it again shows it.
@@ -169,7 +283,9 @@ class WidgetTest {
         tap(WidgetAction.fillOpen("t/1", "/today"))
         assertEquals(ReminderSchedule.taskPath("t/1", "/today"), server.waitForPath("/today?task="))
         // Opening completes nothing and queues no run.
-        assertTrue(WorkManager.getInstance(context).getWorkInfosForUniqueWork("widget").get().isEmpty())
+        val work = WorkManager.getInstance(context)
+        assertTrue(work.getWorkInfosForUniqueWork("widget-local").get().isEmpty())
+        assertTrue(work.getWorkInfosForUniqueWork("widget").get().isEmpty())
         assertEquals(listOf("Pay rent"), lines().map { it.text })
     }
 

@@ -4,9 +4,10 @@
 import 'fake-indexeddb/auto'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { db, getMeta, setMeta } from '../lib/db'
+import { bumpLocalEpoch, db, getMeta, setMeta } from '../lib/db'
 import { completeTask, createTask, resetDeviceId } from '../lib/ops'
 import { addReminder } from '../lib/reminders'
+import { checkIn, createHabit } from '../lib/habitActions'
 import type { OpenTodoShell } from '../lib/shell'
 import { EXACT_ALARMS_EVENT, META_EXACT_NOTICED, META_SHELL_NOTIFICATIONS, publishReminders, setShellNotifications, shellNotificationsEnabled, shellTitlesEnabled } from '../lib/shellPublish'
 import { bulkToast, hideBulkToast } from './bulk/toastStore'
@@ -29,6 +30,34 @@ beforeEach(async () => {
 afterEach(() => { delete window.opentodoShell })
 
 describe('notifications through the Android app', () => {
+  it('discards a pending withdrawal when the session ends during scheduling', async () => {
+    const withdraw = vi.fn()
+    const schedule = vi.fn(async () => { bumpLocalEpoch(); return 'granted' as const })
+    window.opentodoShell = { bridge: 1, platform: 'android', app: '1.30.0', capabilities: ['reminders', 'push', 'withdraw-reminders'], scheduleReminders: schedule, withdrawReminders: withdraw }
+    const id = await createTask({ title: 'Drink water' })
+    await addReminder(id, { kind: 'absolute', fire_at: Date.now() - 10_000 })
+    await completeTask(id)
+    await publishReminders()
+    expect(schedule).toHaveBeenCalledOnce()
+    expect(withdraw).not.toHaveBeenCalled()
+  })
+
+  it('withdraws a habit push after check-in while local alarms are off', async () => {
+    const withdraw = vi.fn()
+    const schedule = vi.fn(async () => 'granted')
+    window.opentodoShell = { bridge: 1, platform: 'android', app: '1.30.0', capabilities: ['reminders', 'push', 'withdraw-reminders'], scheduleReminders: schedule, withdrawReminders: withdraw } as unknown as OpenTodoShell
+    await setMeta(META_SHELL_NOTIFICATIONS, false)
+    const { id } = (await createHabit({ title: 'Water', rule: 'every day', tiny: '', anchor: '', part: null, amount: { goal: 2, step: 1, unit: 'cups' } }))!
+    const reminder = await addReminder(id, { kind: 'absolute', fire_at: Date.now() - 10_000 })
+    await checkIn(id)
+    await publishReminders()
+    expect(withdraw).not.toHaveBeenCalledWith(expect.stringContaining(reminder))
+    await checkIn(id)
+    await publishReminders()
+    expect(schedule).toHaveBeenLastCalledWith('[]')
+    expect(withdraw).toHaveBeenLastCalledWith(expect.stringContaining(reminder))
+  })
+
   it('enabling hands the coming reminders to the shell and creates no push subscription', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const { scheduleReminders } = install('granted')
