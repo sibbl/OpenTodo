@@ -1,9 +1,9 @@
 import { logicalToday } from './dates'
 import { db } from './db'
-import { editableDay, habitDays, habitGoal } from './habits'
+import { editableDay, habitDays, habitGoal, isOpenHabit, isGraduated } from './habits'
 import { lineageOf } from './lineage'
 import { lineageRows } from './lineageRows'
-import { changeAmount, checkIn, uncheckToday, setPastDay } from './habitActions'
+import { changeAmount, checkIn, isOverdueToday, uncheckToday, setPastDay } from './habitActions'
 
 export type HabitActionOp = 'check' | 'tiny' | 'uncheck'
 
@@ -36,8 +36,8 @@ export async function storeHabits(entries: string[], stored: HabitUrlEntry[]): P
   let ok = pending.size > 0
   for (const entry of pending.values()) {
     try {
-      await applyWidgetHabit(entry.id, entry.date, entry.op, Date.now(), entry.amount)
-      stored.push(entry)
+      if (await applyWidgetHabit(entry.id, entry.date, entry.op, Date.now(), entry.amount)) stored.push(entry)
+      else ok = false
     } catch { ok = false }
   }
   return ok
@@ -47,51 +47,40 @@ export async function storeHabits(entries: string[], stored: HabitUrlEntry[]): P
  * The Habit widget's toggle (android-habit-widget D3): checks in or takes back today's check-in
  * through habitActions (op log), applying each check-in to its stored logical date. Idempotent when the habit is already in the requested state.
  */
-export async function applyWidgetHabit(id: string, date: string, op: HabitActionOp, now = Date.now(), amount?: number): Promise<void> {
+export async function applyWidgetHabit(id: string, date: string, op: HabitActionOp, now = Date.now(), amount?: number): Promise<boolean> {
   const today = logicalToday(undefined, now)
-  if (date > today) return
+  if (date > today) return false
   const series = await db.tasks.get(id)
-  if (!series) throw new Error('The habit has not synced to this device yet')
-  if (!series.habit || series.deleted_at || series.completed_at) return
+  if (!series || !isOpenHabit(series) || isGraduated(series)) return false
   const rows = await lineageRows(id)
   const ids = lineageOf(series, rows).map((p) => p.task.id)
   const tallies = await db.habitTallies.where('series_id').anyOf(ids).toArray()
   const [day] = habitDays(series, rows, date, date, today, { tallies })
-  if (!day || day.date !== date) return
-  const kept = day.state === 'done' || day.state === 'tiny'
-  const goal = habitGoal(series)
-  if (date < today && date !== series.due?.date && !editableDay(day, today)) return
-  if (amount != null && goal > 0) {
-    if (op === 'check' && (day.amount ?? 0) < amount) await changeAmount(id, { exact: amount }, { now, today, date })
-    return
-  }
-  if (date < today) {
-    if (goal > 0) {
-      await changeAmount(id, op === 'uncheck' ? { exact: 0 } : { add: series.habit_step || 1 }, { now, today, date })
-    } else if (op === 'uncheck') {
-      if (kept) await setPastDay(id, date, 'clear', now, today)
-    } else {
-      const choice = op === 'tiny' ? 'tiny' : 'done'
-      if (day.state === choice) return
-      // A delayed tap belongs to the logical day on the widget when the person tapped it.
-      if (date === series.due?.date && !kept) await checkIn(id, op === 'tiny', { now, today: date })
-      else await setPastDay(id, date, choice, now, today)
+  if (!day || day.date !== date) return false
+  const due = series.due?.date
+  if (date < today && date !== due && !editableDay(day, today)) return false
+  if (habitGoal(series) > 0) {
+    if (op === 'tiny' || (op === 'uncheck' && amount != null)) return false
+    const target = op === 'uncheck' ? 0 : amount
+    if (target != null) {
+      if (target === 0 ? !day.amount : (day.amount ?? 0) >= target) return true
+      return !!await changeAmount(id, { exact: target }, { now, today, date })
     }
-    return
+    // Older widgets sent a step without an absolute target.
+    return !!await changeAmount(id, { add: series.habit_step || 1 }, { now, today, date })
   }
-  if (goal > 0) {
-    if (op === 'check') await checkIn(id, false, { now, today })
-    if (op === 'uncheck' && (kept || (day.amount ?? 0) > 0)) await changeAmount(id, { exact: 0 }, { now, today })
-    return
-  }
+  if (amount != null) return false
+  const kept = day.state === 'done' || day.state === 'tiny'
   if (op === 'uncheck') {
-    if (kept) await uncheckToday(id, now, today)
-    return
+    if (!kept) return true
+    return date === today ? !!await uncheckToday(id, now, today) : !!await setPastDay(id, date, 'clear', now, today)
   }
   const choice = op === 'tiny' ? 'tiny' : 'done'
-  if (day.state === choice) return
-  // A widget names a day. After a clear or skip the series can already be on
-  // tomorrow. A normal check-in would complete that later occurrence early.
-  if (kept || (series.due && series.due.date > date)) await setPastDay(id, date, choice, now, today)
-  else await checkIn(id, op === 'tiny', { now, today })
+  if (day.state === choice) return true
+  // Only the named occurrence, or one that rolls forward to today, may advance
+  // the series. A weekly habit still due last Tuesday must record today's tap.
+  if (!kept && (due === date || (date === today && isOverdueToday(series, today)))) {
+    return !!await checkIn(id, op === 'tiny', { now, today: date })
+  }
+  return !!await setPastDay(id, date, choice, now, today)
 }

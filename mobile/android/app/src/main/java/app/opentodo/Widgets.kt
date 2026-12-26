@@ -31,9 +31,15 @@ object WidgetStore {
         val model = WidgetModel.parse(json) ?: return
         val prefs = Prefs(context)
         val before = prefs.widget
+        val now = System.currentTimeMillis()
+        // A refresh in another WebView can finish after the tap's final publication.
+        // Always honour a lock and allow the device clock to have moved back.
+        if (!model.locked && before != null && model.updatedAt > 0) {
+            val last = runCatching { org.json.JSONObject(before).optLong("updatedAt") }.getOrDefault(0)
+            if (model.updatedAt < last && last <= now) return
+        }
         prefs.widget = json
         // android-widget-list D2: a completion the publication confirms (the row is gone) is done.
-        val now = System.currentTimeMillis()
         val pending = WidgetPending.parse(prefs.widgetPending)
         val pruned = WidgetPending.prune(pending, model, now)
         prefs.widgetPending = WidgetPending.toJson(pruned)

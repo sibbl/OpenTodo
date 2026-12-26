@@ -125,7 +125,7 @@ Reminders arrive as notifications with the task's name, without setting anything
 
 On Android 14 and later a new app may not set exact alarms. The app then says once that reminders can be a few minutes late, with **Allow**, which opens Android's **Alarms & reminders** page for OpenTodo; the same notice stays in **Settings → Notifications** until you allow it. Details in [Notifications](push-notifications.md#in-the-android-app).
 
-By default, a reminder's notification offers **Done**, **Snooze 10 min** and **Dismiss**. **Done** completes the task without opening the app, the same as ticking it off (a repeating task moves to its next date), and works offline: the change goes out with the next sync.
+By default, a reminder's notification offers **Done**, **Snooze 10 min** and **Dismiss**. **Done** completes the task without opening the app. A repeating task moves to its next date. For a habit, **Done** checks in or adds one step toward a daily amount. The phone saves the change offline and syncs when it reconnects. Completing the habit closes its outstanding reminders for today.
 
 In **Settings → Notifications → Notification actions**, tap a numbered button to change it. Choose up to three actions on this phone. Picking an action already in use swaps the two buttons. You can also remove a button or add one back.
 
@@ -258,6 +258,10 @@ Each list shows the same task details as the app, its circle in the colour of it
 **Calendar** shows a month, starting on your first day of the week (**Settings → Account → Language and region → Date and time**), with a dot under each day that has open tasks (a repeating task on its next date) and today ringed. Tap a day to open it in [Day](calendar-views.md), or the month's name to open Month; while the current workspace has [Calendar switched off](workspace-features.md), both open Upcoming instead. The arrows move to the next five months and back; each Calendar widget keeps its own month.
 
 The widgets list the tasks the app's own lists show: open subtasks you [kept](keep-open-subtasks.md) when completing their parent stay out, and so do tasks of archived or trashed projects. The View widget uses your workspace choices. The separate Inbox widget follows the workspace you are in.
+
+**Habit** tracks one habit. Pick it when you add the widget. Tap the check to record today, or tap again to undo it. For a daily amount, each step counts toward your goal. Offline checks sync when you reconnect and stay on the day you tapped.
+
+**Habits** shows a scrolling list. Tap the circle beside a habit to check in, or tap the heading to open Habits. The count at the top shows how many you’ve checked today.
 
 **Completed** shows how many tasks you completed today and a bar for each of the last 7 days (counted as in [Statistics](statistics.md), which a tap opens), and **Quick add** opens the app's quick add.
 

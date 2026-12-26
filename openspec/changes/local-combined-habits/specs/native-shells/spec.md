@@ -22,3 +22,19 @@ The combined debug phone SHALL deliver watch schedule edits through the signed-i
 #### Scenario: Schedule an existing task
 - **WHEN** a watch edits a task time and the stock engine is unlocked
 - **THEN** the phone applies the selected fields once, acknowledges the request and refreshes the snapshot
+
+### Requirement: Check-ins in the combined app survive overlapping refreshes
+
+The combined phone SHALL continue a dated tap across later unlocked widget publications in the same session. A lock, sign-out or native habit publication SHALL still stop compatibility writes. The phone SHALL confirm the exact date, action and amount and remove answered reminders before the run ends. Offline, a saved widget or reminder action SHALL request sync on reconnect without replaying the action. The normal op log SHALL converge on other devices.
+
+#### Scenario: Another refresh during loading
+- **WHEN** another unlocked widget snapshot arrives while the habit actions load
+- **THEN** the requested check is saved once and shown on the widget
+
+#### Scenario: Done without sync
+- **WHEN** Done records a local check and the server is unreachable
+- **THEN** only the pending operations are retried on reconnect
+
+#### Scenario: Done finishes before the first widget update
+- **WHEN** a background Done saves a habit while the first unlocked publication is still loading
+- **THEN** the phone hands over the check and closes its answered reminders before the run finishes

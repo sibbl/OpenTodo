@@ -1,0 +1,1 @@
+- **Android saves Done promptly and syncs after reconnecting.** Checking in a habit closes its answered reminders, including those delivered by push.

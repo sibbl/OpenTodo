@@ -16,6 +16,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
+import androidx.work.NetworkType
+import androidx.work.WorkManager
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -143,6 +148,37 @@ class ReminderTest {
         waitUntil("the notification to go") { shown("r9") == null }
         // #2183: the address names the firing the notification answered.
         assertEquals("/?reminder=r9&action=done&at=${r.fireAt}", server.waitForPath("/?reminder=", timeoutMs = 60_000))
+    }
+
+    @Test fun aStoredDoneQueuesAConnectedSyncWithoutAnotherDone() {
+        val work = WorkManager.getInstance(context)
+        work.cancelAllWork().result.get()
+        work.pruneWork().result.get()
+        server.server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: "/"
+                if (path != "/" && !path.startsWith("/?reminder=")) return MockResponse().setResponseCode(404)
+                server.paths += path
+                val reply = if (path == "/") "{}" else """{"syncPending":true}"""
+                return MockResponse().setHeader("Content-Type", "text/html").setBody(
+                    """<!doctype html><script>opentodoShell.backgroundDone(JSON.stringify($reply))</script>""",
+                )
+            }
+        }
+        try {
+            val now = System.currentTimeMillis()
+            assertTrue(Notifier.show(context, "read", "habit", "Read", now))
+            waitForNotification("read").notification.actions[0].actionIntent.send()
+            val done = "/?reminder=read&action=done&at=$now"
+            assertEquals(done, server.waitForPath("/?reminder="))
+            fun sync() = work.getWorkInfosForUniqueWork(HiddenRunWorker.COMPLETION_SYNC).get().singleOrNull()
+            waitUntil("a connected sync after Done") { sync() != null }
+            assertEquals(NetworkType.CONNECTED, sync()!!.constraints.requiredNetworkType)
+            assertEquals(listOf(done), server.paths.filter { it != "/" })
+        } finally {
+            work.cancelAllWork().result.get()
+            work.pruneWork().result.get()
+        }
     }
 
     @Test fun snoozeAppliesInTheBackgroundAtTheActionAddress() {

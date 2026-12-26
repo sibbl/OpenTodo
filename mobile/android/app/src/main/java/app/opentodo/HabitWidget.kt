@@ -6,9 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
+import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import java.net.URLEncoder
@@ -261,8 +264,7 @@ class HabitWidget : AppWidgetProvider() {
 }
 
 /**
- * Scrollable Habits list widget (android-habit-widget): shows every active habit with its
- * check-in circle and streak count, reusing TodayWidget's RemoteViewsService list architecture.
+ * The scrolling Habits widget shares the single widget's dated check-ins and pending state.
  */
 class HabitsListWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)
@@ -294,17 +296,32 @@ class HabitsListWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.count, countText)
                 v.setTextViewText(R.id.updated, model?.let { context.getString(R.string.widget_updated, DateFormat.getTimeFormat(context).format(it.updatedAt)) } ?: "")
                 v.setTextViewText(R.id.message, message)
-                val service = Intent(context, HabitsListService::class.java)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                    .setData(Uri.parse("opentodo-widget-habits:$id"))
-                @Suppress("DEPRECATION")
-                v.setRemoteAdapter(R.id.list, service)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    // A detached launcher may miss the service's change notification.
+                    // Send the rows and their count in one update, including on lock.
+                    val rows = HabitsListFactory(context, effective, model?.canCheck == true)
+                    val items = RemoteViews.RemoteCollectionItems.Builder()
+                        .setHasStableIds(rows.hasStableIds())
+                        .setViewTypeCount(rows.viewTypeCount)
+                    for (i in 0 until rows.count) items.addItem(rows.getItemId(i), rows.getViewAt(i))
+                    v.setRemoteAdapter(R.id.list, items.build())
+                    // Force a reused ListView to lay out the new rows on reattachment.
+                    v.setViewLayoutHeight(R.id.list, ViewGroup.LayoutParams.MATCH_PARENT.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+                } else {
+                    val service = Intent(context, HabitsListService::class.java)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                        .setData(Uri.parse("opentodo-widget-habits:$id"))
+                    @Suppress("DEPRECATION")
+                    v.setRemoteAdapter(R.id.list, service)
+                }
                 v.setEmptyView(R.id.list, R.id.message)
                 v.setPendingIntentTemplate(R.id.list, WidgetAction.template(context))
                 manager.updateAppWidget(id, v)
             }
-            @Suppress("DEPRECATION")
-            manager.notifyAppWidgetViewDataChanged(ids, R.id.list)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                @Suppress("DEPRECATION")
+                manager.notifyAppWidgetViewDataChanged(ids, R.id.list)
+            }
         }
     }
 }
@@ -314,9 +331,11 @@ class HabitsListService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = HabitsListFactory(applicationContext)
 }
 
-internal class HabitsListFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
-    private var habits: List<HabitModel.Habit> = emptyList()
-    private var canCheck = false
+internal class HabitsListFactory(
+    private val context: Context,
+    private var habits: List<HabitModel.Habit> = emptyList(),
+    private var canCheck: Boolean = false,
+) : RemoteViewsService.RemoteViewsFactory {
 
     override fun onCreate() {}
     override fun onDestroy() {}

@@ -6,6 +6,7 @@ Watch edits, task reopens, and habit check-ins use the phone WebView's session c
 
 - Pass pending watch writes to the authenticated phone engine through the existing origin-scoped shell bridge.
 - Retain the WorkManager receipt and give the worker an explicit result after the local transaction commits.
+- Request a connected sync when the phone has saved a watch check-in and operations are still waiting.
 - Remove debug snapshot seeding from shipped APKs and keep the existing lightweight AndroidX future adapter.
 
 ## Scope

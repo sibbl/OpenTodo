@@ -65,6 +65,8 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
             JSONObject().put("id", id.toString()).put("action", it)
                 .put("receivedAt", inputData.getLong(WEAR_RECEIVED_AT, 0)).toString()
         }
+        val completionServer = inputData.getString(COMPLETION_SERVER)
+        if (completionServer != null && completionServer != origin) return Result.success()
         // android-widget-list D2: a widget run takes every tick queued so far; a later run of the
         // chain that finds the queue empty has nothing to do.
         val widgetRun = inputData.getBoolean(WIDGET_RUN, false)
@@ -140,11 +142,6 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
             timer.postDelayed({ if (!answered.get() && !fromCopy.get() && store.hasShell()) openCopy() }, COPY_DEADLINE_MS)
             try { heard = awaitBackgroundDone(done, LIMIT_MS) } finally { timer.removeCallbacksAndMessages(null); web.stopLoading(); web.destroy() }
         }
-        // Watch edits applied by the stock-server adapter need a fresh publication.
-        if (BuildConfig.DEBUG && "-combined-wear-" in BuildConfig.VERSION_NAME &&
-            runCatching { JSONObject(result ?: "{}").optBoolean("combinedRefresh") }.getOrDefault(false)) {
-            HiddenRun.enqueueRefresh(applicationContext)
-        }
         // A saved check-in needs only a sync. Replaying its tap could undo a later change.
         val syncOnly = inputData.getBoolean(HABIT_SYNC, false)
         if (syncOnly || path.startsWith("/habits?habit=")) {
@@ -154,19 +151,38 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 val incomplete = pending || !heard || loadFailed || runFailed(result)
                 return if (offline || (incomplete && runAttemptCount + 1 < ACTION_ATTEMPTS)) Result.retry() else Result.success()
             }
-            if (retriesHabit(result, runAttemptCount, offline)) return Result.retry()
+            val entry = java.net.URLDecoder.decode(path.substringAfter("/habits?habit="), "UTF-8")
+            if (retriesHabit(entry, result, runAttemptCount, offline)) return Result.retry()
             if (offline || pending) HiddenRun.enqueueHabitSync(applicationContext, origin)
             return Result.success()
         }
         if (wearRequest != null) {
             return when (wearActionResult(result, id)) {
-                "applied" -> Result.success()
+                "applied" -> {
+                    val saved = runCatching { JSONObject(result ?: "{}") }.getOrNull()
+                    // Stock servers also need a fresh handover for the watch.
+                    val refresh = BuildConfig.DEBUG && "-combined-wear-" in BuildConfig.VERSION_NAME &&
+                        saved?.optBoolean("combinedRefresh") == true
+                    if (fromCopy.get() || refresh || saved?.optBoolean("syncPending") == true) {
+                        HiddenRun.syncCompletion(applicationContext, origin)
+                    }
+                    Result.success()
+                }
                 "rejected" -> rejectedWearAction()
                 else -> if (runAttemptCount + 1 < ACTION_ATTEMPTS) Result.retry() else rejectedWearAction()
             }
         }
         if (inputData.getString("wearServer") != null && (path.contains("complete=") || addId != null) &&
             (!heard || loadFailed || runFailed(result) || (addId != null && addId !in QuickAddNotification.added(result)))) return Result.retry()
+        if (completionServer != null) {
+            val pending = runCatching { JSONObject(result ?: "{}").optBoolean("syncPending") }.getOrDefault(false)
+            if (inputData.getBoolean(COMPLETION_SYNC, false)) {
+                val incomplete = pending || loadFailed || !heard || runFailed(result)
+                return if (fromCopy.get() || (incomplete && runAttemptCount + 1 < ACTION_ATTEMPTS)) Result.retry() else Result.success()
+            }
+            // Once Done has been stored, another Done could add a second step to an amount habit.
+            if (heard && !runFailed(result) && (fromCopy.get() || pending)) HiddenRun.syncCompletion(applicationContext, origin)
+        }
         addFailed(addText, addId, QuickAddNotification.added(result))
         // #2795: ticks the run did not store go back to the queue, for this run's next try or the next tick.
         if (widgetRun && notStored(heard, loadFailed, result)) ticks.forEach { Prefs(applicationContext).queueWidgetCompletion(it) }
@@ -224,6 +240,8 @@ class HiddenRunWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val WIDGET_RUN = "widget"
         const val HABIT_SERVER = "habitServer"
         const val HABIT_SYNC = "habitSync"
+        const val COMPLETION_SERVER = "completionServer"
+        const val COMPLETION_SYNC = "completionSync"
         const val QUICK_ADD_TEXT = "quickAddText"
         const val QUICK_ADD_ID = "quickAddId"
         const val WEAR_ACTION = "wearAction"
@@ -253,8 +271,15 @@ internal fun retriesAction(path: String, heard: Boolean, loadFailed: Boolean, re
  * order until the server is reachable. Bound failures from a reachable engine so
  * one invalid action cannot permanently stall later check-ins.
  */
-internal fun retriesHabit(result: String?, attempt: Int, offline: Boolean): Boolean {
-    val saved = runCatching { JSONObject(result ?: "{}").optJSONArray("habits")?.length() == 1 }.getOrDefault(false)
+internal fun retriesHabit(entry: String, result: String?, attempt: Int, offline: Boolean): Boolean {
+    val saved = runCatching {
+        val receipts = JSONObject(result ?: "{}").getJSONArray("habits")
+        if (receipts.length() != 1) return@runCatching false
+        val receipt = receipts.getJSONObject(0)
+        val wire = HabitPending.wireEntry(receipt.get("id") as String, receipt.get("date") as String, receipt.get("op") as String)
+        if (!receipt.has("amount")) entry == wire
+        else entry.startsWith("$wire~") && entry.substringAfterLast('~').toDoubleOrNull() == (receipt.get("amount") as Number).toDouble()
+    }.getOrDefault(false)
     return !saved && (offline || attempt + 1 < HiddenRunWorker.ACTION_ATTEMPTS)
 }
 
@@ -331,13 +356,27 @@ object HiddenRun {
     }
 
     /** A notification action: applied locally at once and synced when there is a network; run again when it was not stored (#2183). */
-    fun enqueueOnce(context: Context, path: String) {
+    fun enqueueOnce(context: Context, path: String, done: Boolean = false) {
         // Five runs over about a quarter of an hour (#2183).
         val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
-            .setInputData(workDataOf("path" to path))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+        if (done) {
+            val origin = Prefs(context).server ?: return
+            req.setInputData(workDataOf("path" to path, HiddenRunWorker.COMPLETION_SERVER to origin))
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        } else req.setInputData(workDataOf("path" to path))
+        WorkManager.getInstance(context).enqueue(req.build())
+    }
+
+    /** A push refresh may have synced before Done was saved. Persist a separate follow-up before exiting. */
+    internal suspend fun syncCompletion(context: Context, origin: String) {
+        val req = OneTimeWorkRequestBuilder<HiddenRunWorker>()
+            .setInputData(workDataOf(HiddenRunWorker.COMPLETION_SERVER to origin, HiddenRunWorker.COMPLETION_SYNC to true))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(context).enqueue(req)
+        withContext(Dispatchers.IO) {
+            WorkManager.getInstance(context).enqueueUniqueWork(HiddenRunWorker.COMPLETION_SYNC, ExistingWorkPolicy.REPLACE, req).result.get()
+        }
     }
 
     /**

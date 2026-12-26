@@ -1,1 +1,1 @@
-The local combined Android build can show and check off habits with OpenTodo 1.24.
+- The combined Android build keeps habit check-ins across a refresh and closes answered reminders even when the server omits habits from its widget updates.

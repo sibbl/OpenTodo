@@ -120,6 +120,39 @@ describe('startBackgroundRun', () => {
     expect(await db.outbox.count()).toBe(before)
   })
 
+  it('stores the day on the widget when the open weekly occurrence is overdue', async () => {
+    const date = logicalToday()
+    const due = addDaysISO(date, -2)
+    const { id } = (await createHabit({ title: 'Run', rule: 'every week', tiny: '', anchor: '', part: null }))!
+    await mutate('task', id, { due: { date: due } })
+    await applyWidgetHabit(id, date, 'check')
+    expect(await db.tasks.get(occurrenceId(id, date))).toMatchObject({ completed_at: expect.any(Number) })
+    expect(await db.tasks.get(occurrenceId(id, due))).toBeUndefined()
+    const count = await db.outbox.count()
+    await applyWidgetHabit(id, date, 'check')
+    expect(await db.outbox.count()).toBe(count)
+  })
+
+  it('does not acknowledge an unavailable habit or a mismatched amount', async () => {
+    const { id } = (await createHabit({ title: 'Read', rule: 'every day', tiny: '', anchor: '', part: null }))!
+    const date = logicalToday()
+    const search = `?habit=${id}@${date}:check~2&habit=${await createTask({ title: 'Other' })}@${date}:check`
+    await Promise.all([startBackgroundRun({ ...clock(), search }), handleShellUrl(() => false, { pathname: '/habits', search, hash: '' } as Location, history, async () => undefined)])
+    expect(JSON.parse(done.mock.calls[0][0])).toEqual({ added: [], failed: true })
+    expect(await db.tasks.get(occurrenceId(id, date))).toBeUndefined()
+  })
+
+  it('honours a stored check when the background observer loads after the action', async () => {
+    const { id } = (await createHabit({ title: 'Read', rule: 'every day', tiny: '', anchor: '', part: null }))!
+    const date = logicalToday()
+    const search = `?habit=${id}@${date}:check`
+    await handleShellUrl(() => false, { pathname: '/habits', search, hash: '' } as Location, history, async () => undefined)
+    const c = clock()
+    await startBackgroundRun({ ...c, search })
+    expect(JSON.parse(done.mock.calls[0][0])).toEqual({ added: [], habits: [{ id, date, op: 'check' }], syncPending: true })
+    expect(c.at()).toBeLessThan(BACKGROUND_LIMIT_MS)
+  })
+
   it('stores the tick when the first sync brings the habit into a cold background run', async () => {
     const publish = vi.fn()
     window.opentodoShell!.publishWidget = publish
@@ -137,6 +170,17 @@ describe('startBackgroundRun', () => {
     // The usual debounced publication may still be waiting when the WebView closes.
     expect(publish).toHaveBeenCalledBefore(done)
     expect(JSON.parse(publish.mock.lastCall![0]).habits).toMatchObject([{ id, checked: true }])
+  })
+
+  it('hands over the answered habit reminder before closing the background page', async () => {
+    const withdraw = vi.fn()
+    window.opentodoShell = { ...window.opentodoShell!, capabilities: ['reminders', 'widgets', 'background', 'withdraw-reminders'], withdrawReminders: withdraw }
+    const { id } = (await createHabit({ title: 'Read', rule: 'every day', tiny: '', anchor: '', part: null }))!
+    const reminder = await addReminder(id, { kind: 'absolute', fire_at: Date.now() - 10_000 })
+    const search = `?habit=${id}@${logicalToday()}:check`
+    await Promise.all([startBackgroundRun({ ...clock(), search }), handleShellUrl(() => false, { pathname: '/habits', search, hash: '' } as Location, history, async () => undefined)])
+    expect(withdraw).toHaveBeenCalledWith(expect.stringContaining(reminder))
+    expect(withdraw).toHaveBeenCalledBefore(done)
   })
 
   it('respects a lock or sign-out during the final widget read', async () => {
@@ -208,6 +252,26 @@ describe('startBackgroundRun', () => {
     release()
     await late
     expect(await db.tasks.get(occurrenceId(id, date))).toBeUndefined()
+  })
+
+  it('requests a sync without replaying Done after a local habit check-in', async () => {
+    const { id } = (await createHabit({ title: 'Read', rule: 'every day', tiny: '', anchor: '', part: null }))!
+    const rid = await addReminder(id, { kind: 'absolute', fire_at: 1 })
+    const search = `?reminder=${rid}&action=done&at=1`
+    // The address and the background observer load in separate chunks.
+    await handleShellUrl(() => false, { pathname: '/', search, hash: '' } as Location, history, async () => undefined)
+    const c = clock()
+    await startBackgroundRun({ ...c, search })
+    expect(await db.tasks.get(occurrenceId(id, logicalToday()))).toMatchObject({ completed_at: expect.any(Number) })
+    expect(JSON.parse(done.mock.calls[0][0])).toEqual({ added: [], syncPending: true })
+    expect(c.at()).toBeLessThan(BACKGROUND_LIMIT_MS)
+
+    resetModuleState()
+    done.mockClear()
+    const waiting = await db.outbox.count()
+    await startBackgroundRun({ ...clock(), search: '' })
+    expect(JSON.parse(done.mock.calls[0][0])).toEqual({ added: [], syncPending: true })
+    expect(await db.outbox.count()).toBe(waiting)
   })
 
   it('a Done still waiting when the run says it failed does not write afterwards (#2183)', async () => {

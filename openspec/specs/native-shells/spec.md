@@ -1230,7 +1230,7 @@ The web app SHALL hand a shell that lists `withdraw-reminders` the reminders of 
 - **THEN** the alarm stops once the app has synced the completion
 
 #### Scenario: A shell without the capability
-- **WHEN** the web app runs in the Android app or a browser
+- **WHEN** the web app runs in a browser or a shell without `withdraw-reminders`
 - **THEN** it hands over no withdrawals
 
 ### Requirement: The Today widget's ring
@@ -1509,3 +1509,54 @@ Each mobile frame SHALL show hosted task rows on its list routes while either sw
 
 - **WHEN** a person restores both directions to their defaults
 - **THEN** the current list can draw natively again
+
+### Requirement: Confirm the dated habit action
+
+A habit widget worker SHALL accept only a receipt matching the queued habit, logical day, action and optional amount. The web engine SHALL confirm an already satisfied request or a successful local write for that day. A refresh while the worker is saving SHALL preserve the action. Offline, the app SHALL keep the operation locally and retry sync on reconnect without replaying a confirmed action. The widget and other devices SHALL converge through the ordinary op log.
+
+#### Scenario: An earlier publication finishes last
+- **WHEN** a newer handover has confirmed the check and an older unlocked snapshot arrives
+- **THEN** the widget keeps the newer check
+
+#### Scenario: The action completes before the observer loads
+- **WHEN** a dated check has been saved before the worker starts waiting for its result
+- **THEN** the app acknowledges that check without waiting for the timeout
+
+#### Scenario: A different or unavailable habit
+- **WHEN** the worker receives a receipt for a different check or its engine cannot save the requested day
+- **THEN** the worker leaves the request unconfirmed
+
+#### Scenario: A stale weekly series
+- **WHEN** a person checks a habit whose previous due day is earlier than the day shown on the widget
+- **THEN** the check applies to the day shown even when the previous due day is still open
+
+#### Scenario: An answered reminder
+- **WHEN** a shell supports dated withdrawals and a widget checks in the habit
+- **THEN** the app hands over the answered reminders before the background page closes
+
+### Requirement: Android applies Done promptly and closes answered reminders
+
+Android SHALL request expedited execution of a reminder's Done action with ordinary work as a fallback. The web engine SHALL record the completion through the usual operations, including one check-in for a habit. Offline, a locally saved action SHALL sync on reconnect without repeating Done. Android SHALL consume the existing dated withdrawals in the app and during a background run. A matching notification shown at or before the completion SHALL close along with its urgent alarm. Other notifications and later firings SHALL stay. Synced changes SHALL converge on every device using the operation log.
+
+#### Scenario: Done with a disconnected server
+- **WHEN** the phone saves a habit check-in from a notification and cannot send the operation
+- **THEN** a connected refresh sends the pending operations without applying another check-in
+
+#### Scenario: Check in through another surface
+- **WHEN** the app receives a completion for a habit with a delivered reminder
+- **THEN** the phone closes the matching answered notification even if it came from push
+
+#### Scenario: Repeating reminder
+- **WHEN** a later firing of the same reminder is on screen when an older completion arrives
+- **THEN** the later notification stays
+
+### Requirement: Habits list widget
+The launcher SHALL offer a separate scrolling Habits widget using published rows and the same dated, offline check-in as the single Habit widget. Locked accounts SHALL expose no titles or check-in controls.
+
+#### Scenario: Check in from a row
+- **WHEN** a person taps the check button beside a habit
+- **THEN** the engine records that habit for the displayed day and syncs the operation when connected
+
+#### Scenario: The launcher restores the list after a check-in
+- **WHEN** a launcher reuses its widget view after the published habit state changes
+- **THEN** the count and check-in controls show the same state and a lock removes all habit rows

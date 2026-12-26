@@ -421,8 +421,8 @@ class BridgeFixtureTest {
 
     /** `background` only in a run without a screen; the Play build drops geofences; biometric needs a screen. */
     @Test fun capabilityListByBuildAndRun() {
-        assertEquals(listOf("reminders", "widgets", "geofences", "push"), Bridge.capabilityList(play = false, hasScreen = false, background = false, sdkInt = 36, biometric = true))
-        assertEquals(listOf("reminders", "widgets", "push", "background"), Bridge.capabilityList(play = true, hasScreen = false, background = true, sdkInt = 36, biometric = false))
+        assertEquals(listOf("reminders", "widgets", "withdraw-reminders", "geofences", "push"), Bridge.capabilityList(play = false, hasScreen = false, background = false, sdkInt = 36, biometric = true))
+        assertEquals(listOf("reminders", "widgets", "withdraw-reminders", "push", "background"), Bridge.capabilityList(play = true, hasScreen = false, background = true, sdkInt = 36, biometric = false))
         val visible = Bridge.capabilityList(play = true, hasScreen = true, background = true, sdkInt = 36, biometric = true)
         assertFalse(visible.toString(), visible.contains("background") || visible.contains("geofences"))
         assertTrue(visible.toString(), visible.contains("biometric") && visible.contains("links"))

@@ -2,7 +2,7 @@ import { dayPartOf, dayPartsOn } from '../src/lib/dayParts'
 import { editableDay, habitDays } from '../src/lib/habits'
 import { canEditTask } from '../src/lib/sharing'
 import { taskEdit } from '../src/lib/shellWearAction'
-import { shellHabits } from '../src/lib/shellPublish'
+import { shellHabits, shellWithdrawals } from '../src/lib/shellPublish'
 
 function readDatabase(read) {
   return new Promise((resolve, reject) => {
@@ -22,16 +22,18 @@ function readDatabase(read) {
   })
 }
 
-function snapshot(data, run) {
+function snapshot(data, run, withdraw = false) {
   return readDatabase((db, resolve, reject) => {
     const prefs = db.objectStoreNames.contains('userPrefs')
-    const tx = db.transaction(['tasks', 'habitTallies', ...(prefs ? ['userPrefs'] : [])], 'readonly')
+    const notices = withdraw && db.objectStoreNames.contains('reminders')
+    const tx = db.transaction(['tasks', 'habitTallies', ...(prefs ? ['userPrefs'] : []), ...(notices ? ['reminders'] : [])], 'readonly')
     const account = prefs && tx.objectStore('userPrefs').get('me')
+    const reminders = notices && tx.objectStore('reminders').getAll()
     const tasks = tx.objectStore('tasks').getAll()
     const tallies = tx.objectStore('habitTallies').getAll()
     tx.onabort = () => reject(tx.error)
-    tx.oncomplete = () => resolve([tasks.result, tallies.result, account?.result])
-  }).then(([tasks, tallies, prefs]) => {
+    tx.oncomplete = () => resolve([tasks.result, tallies.result, account?.result, reminders?.result])
+  }).then(([tasks, tallies, prefs, reminders]) => {
     const weekStart = data.calendar?.weekStart
     const habits = shellHabits(tasks, tallies, data.today, false, weekStart)
     const series = run && tasks.find(task => task.id === run.id)
@@ -46,7 +48,11 @@ function snapshot(data, run) {
         }
       }
     }
-    return { habits, day, due: series?.due?.date }
+    // Stock web apps can debounce their withdrawal until after the hidden page is closed.
+    const checked = new Set(habits.filter(h => h.checked).map(h => h.id))
+    const withdrawals = reminders && checked.size
+      ? shellWithdrawals(reminders.filter(r => checked.has(r.task_id)), tasks, Date.now()) : []
+    return { habits, day, due: series?.due?.date, withdrawals }
   })
 }
 
@@ -172,7 +178,7 @@ async function log(api, { habits, day, due }, { id, date, op, amount, wear }, to
   const state = { check: 'done', tiny: 'tiny', uncheck: 'clear' }[op]
   if (state === day.state || (!kept && op === 'uncheck')) return true
   if (op === 'uncheck' && date === today) return !!await api.uncheckToday(id, Date.now(), today)
-  if (kept || due > date || (date < today && date !== due) || day.state === 'missed') {
+  if (kept || due > date || (date < today && date !== due) || day.state === 'missed' || day.state === 'blank') {
     return !!await api.setPastDay(id, date, state, Date.now(), today)
   }
   return !!await api.checkIn(id, op === 'tiny', { today: date })
@@ -181,32 +187,52 @@ async function log(api, { habits, day, due }, { id, date, op, amount, wear }, to
 function install(shell) {
   const url = new URL(location.href)
   let pending
+  let latest
+  let invalidated = false
   let finished = false
   let published
   const firstPublication = new Promise(resolve => { published = resolve })
+  const withdraw = shell.capabilities.includes('withdraw-reminders') && !!shell.withdrawReminders
+  function invalidate() {
+    invalidated = true
+    latest = pending = undefined
+    published()
+  }
+  // A refresh supersedes a read for display. Only a privacy boundary or a native
+  // handler taking over invalidates the tap for this hidden page.
+  async function settle() {
+    let read
+    do { read = pending; await read } while (read !== pending)
+  }
+  const current = () => !invalidated && !!latest
+  async function publishAfterSave() {
+    // Reusing the pre-tap timestamp lets a concurrent refresh outrank the
+    // new check even when it read the old state.
+    if (current()) window.opentodoShell.publishWidget(JSON.stringify({ ...latest, updatedAt: Date.now() }))
+    await settle()
+  }
   window.opentodoShell = Object.freeze({
     ...shell,
     clearWidgets() {
-      pending = undefined
-      published()
+      invalidate()
       shell.clearWidgets()
     },
     publishWidget(json) {
-      pending = undefined
-      published()
       const data = JSON.parse(json)
-      if (Array.isArray(data.habits) || data.actions?.includes('habit-check')) return shell.publishWidget(json)
-      if (data.locked) {
-        if (!data.today) return shell.clearWidgets()
-        return shell.publishWidget(JSON.stringify({ ...data, habits: [] }))
+      const native = Array.isArray(data.habits) || data.actions?.includes('habit-check')
+      if (native || data.locked !== false || !data.today || !Array.isArray(data.actions)) {
+        invalidate()
+        if (native || !data.locked) return shell.publishWidget(json)
+        return data.today ? shell.publishWidget(JSON.stringify({ ...data, habits: [] })) : shell.clearWidgets()
       }
-      if (data.locked !== false || !data.today || !Array.isArray(data.actions)) return shell.publishWidget(json)
-      const read = snapshot(data).then(({ habits }) => {
+      latest = data
+      published()
+      const read = snapshot(data, undefined, withdraw).then(({ habits, withdrawals }) => {
         if (pending !== read) return
+        if (withdrawals.length) shell.withdrawReminders(JSON.stringify(withdrawals))
         const enriched = JSON.stringify({ ...data, habits, actions: [...data.actions, 'habit-check'] })
         if (enriched.length > 512 * 1024) return shell.publishWidget(json)
         shell.publishWidget(enriched)
-        return data
       }).catch(() => {
         if (pending === read) shell.publishWidget(json)
       })
@@ -219,48 +245,49 @@ function install(shell) {
         const result = JSON.parse(json || '{}')
         // Stock servers debounce the first publication. It can arrive after
         // backgroundDone on a busy device. A clear or lock ends the wait too.
-        if (!pending && !result.habits && !result.failed && shell.capabilities.includes('background') &&
-            url.pathname === '/habits' && url.searchParams.has('habit')) {
+        const widget = url.pathname === '/habits' && url.searchParams.has('habit')
+        const watch = shell.capabilities.includes('wear-action') && url.searchParams.get('wearAction') === '1'
+        const done = url.pathname === '/' && url.searchParams.has('reminder') && url.searchParams.get('action') === 'done'
+        if (!pending && !result.habits && !result.wear && !result.failed &&
+            shell.capabilities.includes('background') && (widget || watch || done)) {
           let timeout
           await Promise.race([firstPublication, new Promise(resolve => { timeout = setTimeout(resolve, 3000) })])
           clearTimeout(timeout)
         }
-        const read = pending
-        const data = await read
+        await settle()
         if (result.failed || result.habits || result.wear) return
-        // A sync-only run can finish before the first widget publication too.
-        // The outbox alone tells us whether Android should try again.
-        if (shell.capabilities.includes('background') && url.pathname === '/' && !url.search) {
+        // A stored Done needs only a sync retry, never another amount step.
+        if (shell.capabilities.includes('background') && url.pathname === '/' && (!url.search || done)) {
           if (await syncPending().catch(() => true)) json = JSON.stringify({ ...result, syncPending: true })
+          if (done) await publishAfterSave()
           return
         }
-        if (!data || read !== pending) return
+        if (!current()) return
         const run = await intent(shell, url)
         if (run?.edit) {
-          const status = await saveSchedule(run, () => read === pending)
+          const status = await saveSchedule(run, current)
           if (status) json = JSON.stringify({ ...result, wear: { id: run.wear, status }, combinedRefresh: status === 'applied' })
           return
         }
-        if (!run || !/^\d{4}-\d{2}-\d{2}$/.test(run.date) || run.date > data.today) return
+        if (!run || !current() || !/^\d{4}-\d{2}-\d{2}$/.test(run.date) || run.date > latest.today) return
         const api = await actions()
-        if (!api || pending !== read) return
+        if (!api || !current()) return
+        const data = latest
         const before = await snapshot(data, run)
-        if (pending !== read || !await log(api, before, run, data.today)) return
+        if (!current() || !await log(api, before, run, data.today)) return
         if (run.wear) {
           result.wear = { id: run.wear, status: 'applied' }
-          result.combinedRefresh = true
         } else {
-          result.habits = [run.entry]
-          result.syncPending = true
+          const { id, date, op, amount } = run
+          result.habits = [{ id, date, op, amount }]
         }
+        result.syncPending = true
         json = JSON.stringify(result)
-        // The worker tears down the page on backgroundDone. Publish the saved state first.
-        if (read === pending) window.opentodoShell.publishWidget(JSON.stringify(data))
-        await pending
-        if (!run.wear && await waitForSync()) {
+        await publishAfterSave()
+        if (await waitForSync()) {
           delete result.syncPending
           json = JSON.stringify(result)
-          await pending
+          await settle()
         }
       } catch {
         // Missing module or failed op. Leave the action unacknowledged for the worker.

@@ -14,6 +14,11 @@ The phone SHALL apply watch task edits, reopens, and habit writes through the au
 - **WHEN** the authenticated local engine can open while the server is unreachable
 - **THEN** the engine saves the edit locally and syncs it through the ordinary op log when connectivity returns
 
+#### Scenario: A saved check-in needs sync
+
+- **WHEN** the worker acknowledges a watch check-in with operations still in the outbox
+- **THEN** the phone requests sync on the original server when connected, without replaying the check-in or blocking later watch actions
+
 #### Scenario: The engine is unavailable
 
 - **WHEN** the phone cannot load a compatible authenticated engine or the encryption key is locked

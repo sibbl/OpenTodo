@@ -683,15 +683,23 @@ export async function recheckShellNotifications(): Promise<void> {
  * refusal turns the setting off, and refused exact alarms are announced.
  */
 export async function publishReminders(now = Date.now()): Promise<ShellPermission | null> {
-  const enc = encryptionSnapshot()
+  const epoch = localEpoch()
   const on = await shellNotificationsEnabled()
-  if (!on || (enc.enabled && !enc.unlocked)) return scheduleReminders([])
+  if (epoch !== localEpoch()) return null
+  // A push can still be on screen after local alarms were turned off.
+  const withdrawals = has('withdraw-reminders')
+  if (!on && !(withdrawals && has('push'))) return scheduleReminders([])
   const [reminders, tasks, projects, titles, prefs] = await Promise.all([db.reminders.toArray(), db.tasks.toArray(), db.projects.toArray(), shellTitlesEnabled(), db.userPrefs.get('me')])
+  if (epoch !== localEpoch()) return null
+  const enc = encryptionSnapshot()
+  if (enc.enabled && !enc.unlocked) return scheduleReminders([])
   // A kept subtask fires no reminder (keep-open-subtasks D3).
-  const list = shellReminders(reminders, withoutKept(tasks), now, { titles, encrypted: enc.enabled, away: prefs?.away, silent: !reminderSoundOn(prefs) }, projects)
+  const list = on ? shellReminders(reminders, withoutKept(tasks), now, { titles, encrypted: enc.enabled, away: prefs?.away, silent: !reminderSoundOn(prefs) }, projects) : []
   const permission = await scheduleReminders(list)
+  const current = encryptionSnapshot()
+  if (epoch !== localEpoch() || (current.enabled && !current.unlocked)) return null
   // ios-withdraw-reminders D4: with every hand-over, so a completion synced in either run closes its notifications.
-  if (has('withdraw-reminders')) withdrawReminders(shellWithdrawals(reminders, tasks, now))
+  if (withdrawals) withdrawReminders(shellWithdrawals(reminders, tasks, now))
   if (!list.length || !shellVisible()) return permission
   if (permission === 'denied') await autoOffShellNotifications()
   else if (permission === 'exact-denied' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EXACT_ALARMS_EVENT))

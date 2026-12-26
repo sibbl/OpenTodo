@@ -59,18 +59,17 @@ export async function startBackgroundRun(opts: { now?: () => number; sleep?: (ms
   const action = shellUrlAction(opts.search ?? location.search)
   // A quick-add notification's reply is saved in the run (android-quick-add-notification D4).
   const wantsAction = action?.kind === 'reminder' || action?.kind === 'complete' || action?.kind === 'habit' || action?.kind === 'wear' || (action?.kind === 'add' && !!action.text.trim())
-  const appliedAtStart = reminderActionsApplied()
-  const failedAtStart = reminderActionsFailed()
+  // Each hidden page handles one address. Its action can finish before this chunk loads.
   // Captures from Siri are filed first, so the run also waits for their sync (apple-shortcuts D2).
   if (has('capture')) await Promise.race([import('./shellCaptures').then((m) => m.fileCaptures()).catch(() => undefined), sleep(BACKGROUND_CAPTURE_MS)])
-  const actionApplied = () => action?.kind === 'wear' ? !!wearActionSaved() : reminderActionsApplied() !== appliedAtStart
+  const actionApplied = () => action?.kind === 'wear' ? !!wearActionSaved() : reminderActionsApplied() !== 0
   for (;;) {
     const snap = syncSnapshot()
     const outbox = await db.outbox.count().catch(() => 0)
     const settled = backgroundSettled({
       elapsed: now() - started,
       sync: { state: snap.state, lastSyncedAt: snap.lastSyncedAt },
-      actionPending: wantsAction && !actionApplied() && reminderActionsFailed() === failedAtStart,
+      actionPending: wantsAction && !actionApplied() && reminderActionsFailed() === 0,
       outbox,
     })
     if (settled) break
@@ -86,9 +85,16 @@ export async function startBackgroundRun(opts: { now?: () => number; sleep?: (ms
   if (failed) stopShellActions()
   const habits = widgetHabitsStored()
   // A local receipt ends the tap, even offline. The shell can retry just the sync.
-  const pending = (!action || habits.length > 0) && (await db.outbox.count().catch(() => 1)) > 0
-  // A slow sync can restart the widget publisher's debounce just before the WebView closes.
-  if (habits.length && has('widgets')) await import('./shellPublish').then((m) => m.publishToday()).catch(() => undefined)
+  const saved = action?.kind === 'reminder' && action.action === 'done' && !failed
+  const checked = habits.length > 0 || (action?.kind === 'wear' && wearActionSaved()?.status === 'applied')
+  const pending = (!action || checked || saved) && (await db.outbox.count().catch(() => 1)) > 0
+  // A late sync can restart the publishers' debounce just before the WebView closes.
+  if (checked || saved) {
+    await import('./shellPublish').then(async (m) => {
+      if (has('widgets')) await m.publishToday()
+      if (has('withdraw-reminders')) await m.publishReminders()
+    }).catch(() => undefined)
+  }
   backgroundDone({
     added: [...notificationAddsSaved()],
     wear: wearActionSaved(),

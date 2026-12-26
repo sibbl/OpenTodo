@@ -251,7 +251,7 @@ let stopped = false
 let added: string[] = []
 let wear: ShellWearResult | undefined
 let storedHabits: HabitUrlEntry[] = []
-resettable('shellActions', () => { pendingAdd = null; added = []; storedHabits = []; wear = undefined; stopped = false })
+resettable('shellActions', () => { applied = 0; failed = 0; pendingAdd = null; added = []; storedHabits = []; wear = undefined; stopped = false })
 
 /** The dated check-ins stored by this page, including exact amount targets. */
 export function widgetHabitsStored(): readonly HabitUrlEntry[] {

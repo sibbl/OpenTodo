@@ -7,6 +7,7 @@ import { test } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { IDBFactory } from 'fake-indexeddb'
+import { occurrenceId } from '../src/lib/ids'
 
 const dir = mkdtempSync(join(tmpdir(), 'combined-habits-'))
 const file = join(dir, 'adapter.js')
@@ -17,39 +18,104 @@ rmSync(dir, { recursive: true })
 const today = '2026-12-19'
 const publication = { today, locked: false, actions: ['complete'], count: 2 }
 
-async function fixture(background = false, syncOnly = false) {
+async function fixture(mode = 'visible', answered = true) {
+  const background = mode !== 'visible'
+  const syncOnly = mode === 'sync'
+  const done = mode === 'done'
+  const watch = mode === 'watch'
   const indexedDB = new IDBFactory()
   await new Promise((resolve, reject) => {
     const open = indexedDB.open('opentodo', 1)
     open.onupgradeneeded = () => {
       open.result.createObjectStore('habitTallies')
       const outbox = open.result.createObjectStore('outbox')
-      if (syncOnly) outbox.put({}, 1)
+      if (syncOnly || done) outbox.put({}, 1)
+      open.result.createObjectStore('reminders').put({ id: 'notice', kind: 'absolute', task_id: 'a' }, 'notice')
       open.result.createObjectStore('userPrefs').put({ day_parts: 'on' }, 'me')
       open.result.createObjectStore('tasks', { keyPath: 'id' }).put({
         id: 'a', title: 'Read', day_part: 'morning', habit: true, recurrence: 'every day', due: { date: today },
+      })
+      if (done && answered) open.transaction.objectStore('tasks').put({
+        id: occurrenceId('a', today), series_id: 'a', occurrence_date: today, completed_at: Date.now(),
       })
     }
     open.onerror = () => reject(open.error)
     open.onsuccess = () => { open.result.close(); resolve() }
   })
   const messages = []
+  const withdrawals = []
   const window = {
     opentodoShell: Object.freeze({
-      capabilities: background ? ['widgets', 'background'] : ['widgets'],
+      capabilities: background ? ['widgets', 'withdraw-reminders', 'background', ...(watch ? ['wear-action'] : [])] : ['widgets'],
+      wearAction: async () => JSON.stringify({ id: 'watch', action: JSON.stringify({ kind: 'habit', id: 'a', date: today, checked: true }) }),
+      withdrawReminders: json => withdrawals.push(JSON.parse(json)),
       publishWidget: json => messages.push(JSON.parse(json)),
       clearWidgets: () => messages.push('clear'),
       backgroundDone: result => messages.push(result),
     }),
   }
   window.top = window
-  const location = new URL(syncOnly ? 'https://example.test/' : 'https://example.test/habits?habit=a@' + today + ':check')
+  const location = new URL(watch ? 'https://example.test/?wearAction=1' : done ? 'https://example.test/?reminder=notice&action=done&at=1' :
+    syncOnly ? 'https://example.test/' : 'https://example.test/habits?habit=a@' + today + ':check')
   const requests = []
   const document = { querySelector: () => { requests.push('module'); return null } }
-  runInNewContext(script, { URL, location, window, indexedDB, document, setTimeout, clearTimeout })
+  runInNewContext(script, { URL, TextEncoder, location, window, indexedDB, document, setTimeout, clearTimeout })
   const shell = window.opentodoShell
-  return { shell, messages, requests, publish: data => shell.publishWidget(JSON.stringify(data)) }
+  return { shell, messages, requests, withdrawals, indexedDB, publish: data => shell.publishWidget(JSON.stringify(data)) }
 }
+
+test('a later unlocked refresh still lets the worker load the dated action exactly once', async () => {
+  const { shell, requests, publish, messages } = await fixture('widget')
+  publish(publication)
+  const done = shell.backgroundDone()
+  publish({ ...publication, count: 3 })
+  await done
+  assert.equal(messages[0]?.count, 3)
+  assert.equal(messages[0]?.habits?.[0]?.id, 'a')
+  assert.deepEqual(requests, ['module'])
+})
+
+test('a saved Done withdraws the answered reminder and requests only a sync', async () => {
+  const { shell, messages, withdrawals, requests, publish } = await fixture('done')
+  publish(publication)
+  await shell.backgroundDone()
+  assert.deepEqual(JSON.parse(messages.at(-1)), { syncPending: true })
+  assert.equal(withdrawals.at(-1)[0].id, 'notice')
+  assert.deepEqual(requests, [])
+})
+
+test('Done can finish before the first widget update without leaving its reminder on screen', async () => {
+  const { shell, messages, withdrawals, publish } = await fixture('done')
+  const done = shell.backgroundDone()
+  await new Promise(resolve => setTimeout(resolve, 10))
+  publish(publication)
+  await done
+  assert.equal(withdrawals.at(-1)?.[0].id, 'notice')
+  assert.equal(messages[0]?.habits?.[0]?.checked, true)
+  assert.deepEqual(JSON.parse(messages.at(-1)), { syncPending: true })
+})
+
+test('Done refreshes an earlier unchecked publication after the engine saves', async () => {
+  const { shell, messages, withdrawals, indexedDB, publish } = await fixture('done', false)
+  publish(publication)
+  await new Promise((resolve, reject) => {
+    const open = indexedDB.open('opentodo')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction('tasks', 'readwrite')
+      tx.objectStore('tasks').put({
+        id: occurrenceId('a', today), series_id: 'a', occurrence_date: today, completed_at: Date.now(),
+      })
+      tx.oncomplete = resolve
+      tx.onabort = () => reject(tx.error)
+      open.result.close()
+    }
+  })
+  assert.equal(messages[0]?.habits?.[0]?.checked, false)
+  await shell.backgroundDone()
+  assert.equal(withdrawals.at(-1)?.[0].id, 'notice')
+  assert.equal(messages.at(-2)?.habits?.[0]?.checked, true)
+})
 
 test('1.24 gets shared history, visible links never write', async () => {
   const { shell, messages, requests, publish } = await fixture()
@@ -63,7 +129,7 @@ test('1.24 gets shared history, visible links never write', async () => {
 })
 
 test('native empty publications and acknowledgements pass through unchanged', async () => {
-  const { shell, messages, requests, publish } = await fixture(true)
+  const { shell, messages, requests, publish } = await fixture('widget')
   const native = { ...publication, habits: [] }
   publish(native)
   const result = JSON.stringify({ habits: ['a'] })
@@ -73,7 +139,7 @@ test('native empty publications and acknowledgements pass through unchanged', as
 })
 
 for (const lock of [true, false]) test('cancel stale reads on ' + (lock ? 'lock' : 'clear'), async () => {
-  const { shell, messages, requests, publish } = await fixture(true)
+  const { shell, messages, requests, publish } = await fixture('widget')
   publish(publication)
   if (lock) publish({ locked: true, today })
   else shell.clearWidgets()
@@ -83,16 +149,37 @@ for (const lock of [true, false]) test('cancel stale reads on ' + (lock ? 'lock'
   assert.deepEqual(requests, [])
 })
 
+test('a later unlocked account never inherits a previous hidden action', async () => {
+  const { shell, messages, requests, publish } = await fixture('widget')
+  publish(publication)
+  shell.clearWidgets()
+  publish(publication)
+  await shell.backgroundDone()
+  assert.equal(messages[0], 'clear')
+  assert.equal(messages[1].habits[0].title, 'Read')
+  assert.deepEqual(requests, [])
+  assert.equal(messages.at(-1), undefined)
+})
+
 test('unavailable engine never acknowledges a check-in', async () => {
-  const { shell, messages, requests, publish } = await fixture(true)
+  const { shell, messages, requests, publish } = await fixture('widget')
   publish(publication)
   await shell.backgroundDone()
   assert.deepEqual(requests, ['module'])
   assert.equal(messages.at(-1), undefined)
 })
 
+test('a watch check-in in the offline copy also waits for its first unlocked publication', async () => {
+  const { shell, requests, publish } = await fixture('watch')
+  const done = shell.backgroundDone()
+  await new Promise(resolve => setTimeout(resolve, 5))
+  publish(publication)
+  await done
+  assert.deepEqual(requests, ['module'])
+})
+
 test('a late first publication still reaches the habit action before the worker closes', async () => {
-  const { shell, messages, requests, publish } = await fixture(true)
+  const { shell, messages, requests, publish } = await fixture('widget')
   const done = shell.backgroundDone()
   publish(publication)
   await done
@@ -102,7 +189,7 @@ test('a late first publication still reaches the habit action before the worker 
 })
 
 for (const ready of [true, false]) test('a sync-only refresh retries unsent work even if widget publication is ' + (ready ? 'ready' : 'late'), async () => {
-  const { shell, messages, requests, publish } = await fixture(true, true)
+  const { shell, messages, requests, publish } = await fixture('sync')
   if (ready) publish(publication)
   await shell.backgroundDone()
   assert.deepEqual(requests, [])

@@ -1,1 +1,1 @@
-- **Habits list for Android.** Scroll through your habits and check in directly from the home screen.
+- **Habits list for Android.** Scroll through your habits and check in directly from the home screen. The count and check marks stay together when the launcher restores the widget.

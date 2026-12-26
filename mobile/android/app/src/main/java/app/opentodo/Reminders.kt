@@ -19,6 +19,8 @@ import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import app.opentodo.contract.ContractException
+import app.opentodo.contract.parseShellReminderWithdrawals
 
 /** Arms one alarm per handed-over reminder (exact when allowed, inexact otherwise). */
 object Scheduler {
@@ -311,7 +313,18 @@ object Notifier {
      * one goes with it, and an alarm screen showing one closes. Other notifications stay.
      * True when one was showing.
      */
-    fun withdraw(context: Context, taskIds: Set<String>): Boolean {
+    fun withdraw(context: Context, taskIds: Set<String>): Boolean =
+        closeMatching(context) { _, taskId, _ -> taskId in taskIds }
+
+    /** A recurring reminder keeps its id. Only close a firing answered by this completion. */
+    fun withdrawCompleted(context: Context, json: String) {
+        val list = try { parseShellReminderWithdrawals(json) } catch (_: ContractException) { return }
+        if (list.isEmpty()) return
+        val completed = list.associate { it.id to it.before }
+        closeMatching(context) { id, _, fireAt -> completed[id]?.let { fireAt <= it } == true }
+    }
+
+    private fun closeMatching(context: Context, matches: (String, String, Long) -> Boolean): Boolean {
         val nm = context.getSystemService(NotificationManager::class.java)
         val shown = try { nm.activeNotifications } catch (e: RuntimeException) { return false }
         var closed = false
@@ -319,7 +332,7 @@ object Notifier {
             val extras = sbn.notification.extras ?: continue
             val reminderId = extras.getString(EXTRA_REMINDER) ?: continue
             val taskId = extras.getString(EXTRA_TASK) ?: continue
-            if (taskId !in taskIds) continue
+            if (!matches(reminderId, taskId, sbn.notification.`when`)) continue
             nm.cancel(sbn.tag, sbn.id)
             AlarmActivity.answered(reminderId)
             closed = true
@@ -386,7 +399,7 @@ object ReminderActions {
             else -> NotificationActions.snoozeTargetMs(parsed, now)
         }
         if (target != null) Scheduler.rescheduleLocal(context, id, target)
-        HiddenRun.enqueueOnce(context, NotificationActions.actionPath(id, parsed, fireAt, now, target = target))
+        HiddenRun.enqueueOnce(context, NotificationActions.actionPath(id, parsed, fireAt, now, target = target), done = parsed == ReminderNotificationAction.DONE)
     }
 }
 

@@ -3,6 +3,8 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addDaysISO, logicalToday } from './dates'
 import { db } from './db'
+import { resetModuleState } from './moduleState'
+import { startBackgroundRun } from './shellBackground'
 import { publishEncryption } from './e2ee'
 import { createHabit } from './habitActions'
 import { createProject, createTask, resetDeviceId, setTaskCompleted, updateTask } from './ops'
@@ -61,6 +63,21 @@ it('reopens queued legacy tasks through the operation log', async () => {
   expect(await applyPendingWearAction(() => false)).toEqual({ id: request, status: 'applied' })
   expect((await db.tasks.get(id))?.completed_at).toBeNull()
   expect((await db.outbox.toArray()).some((o) => o.field === 'completed_at' && o.entityId === id && o.value === null)).toBe(true)
+})
+
+it('acknowledges a saved watch habit and requests only sync with an unsent outbox', async () => {
+  resetModuleState()
+  const habit = await createHabit({ title: 'Walk', rule: 'every day', tiny: '', anchor: '', part: null })
+  await db.outbox.clear()
+  phone({ kind: 'habit', id: habit!.id, checked: true, date: logicalToday() })
+  const done = vi.fn()
+  window.opentodoShell!.backgroundDone = done
+  const search = '?wearAction=1'
+  await handleShellUrl(() => false, { pathname: '/', search, hash: '' } as Location, { replaceState() {} } as unknown as History)
+  let time = 0
+  await startBackgroundRun({ search, now: () => time, sleep: async ms => { time += ms } })
+  expect(await db.outbox.count()).toBeGreaterThan(0)
+  expect(JSON.parse(done.mock.calls[0][0])).toMatchObject({ wear: { id: request, status: 'applied' }, syncPending: true })
 })
 
 it('records and clears a dated habit using the existing habit rules', async () => {

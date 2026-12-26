@@ -138,6 +138,23 @@ class BridgeTest {
         web.waitForJs("window.__channelSent.join(',')", "\"event:frame,subscribe:counts,subscribe:lag,event:hidden,event:visible\"")
     }
 
+    @Test fun aCompletionWithdrawsOnlyTheRemindersAlreadyShowingAtThatTime() {
+        val (_, web) = open()
+        val now = System.currentTimeMillis()
+        assertTrue(Notifier.show(context, "read", "habit", "Read", now))
+        assertTrue(Notifier.show(context, "later", "habit", "Later", now + 60_000))
+        assertTrue(Notifier.show(context, "other", "another", "Other", now))
+        waitUntil("the three reminders") {
+            Notifier.isActive(context, "read", now) && Notifier.isActive(context, "later", now + 60_000) &&
+                Notifier.isActive(context, "other", now)
+        }
+        assertEquals("true", web.js("opentodoShell.capabilities.includes('withdraw-reminders')"))
+        web.js("""opentodoShell.withdrawReminders('[{"id":"read","before":$now},{"id":"later","before":$now}]')""")
+        waitUntil("the answered reminder to close") { !Notifier.isActive(context, "read", now) }
+        assertTrue(Notifier.isActive(context, "later", now + 60_000))
+        assertTrue(Notifier.isActive(context, "other", now))
+    }
+
     @Test fun theBridgeIsThereOnTheServersOrigin() {
         val (_, web) = open()
         web.waitForJs("typeof window.opentodoShell", "\"object\"")

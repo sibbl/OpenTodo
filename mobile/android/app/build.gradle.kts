@@ -26,7 +26,7 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
-// The local combined debug APK carries a small adapter for the stock 1.24 web app.
+// The local combined debug APK carries an adapter for servers without habit widgets.
 val combinedHabits = "-combined-wear-" in appVersion
 val combinedAssets = layout.buildDirectory.dir("generated/combinedAssets")
 if (combinedHabits) {

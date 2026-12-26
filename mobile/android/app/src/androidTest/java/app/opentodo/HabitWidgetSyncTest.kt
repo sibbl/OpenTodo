@@ -17,6 +17,23 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(AndroidJUnit4::class)
 class HabitWidgetSyncTest {
+    @Test fun anOlderRefreshCannotReplaceASavedCheckButALockAlwaysWins() {
+        resetApp()
+        val now = System.currentTimeMillis()
+        fun publish(at: Long, checked: Boolean, locked: Boolean = false) {
+            WidgetStore.publish(context, """{"updatedAt":$at,"today":"2026-12-25","locked":$locked,"count":0,"tasks":[],"actions":["habit-check"],"habits":[{"id":"read","checked":$checked}]}""")
+        }
+        try {
+            publish(now, true)
+            publish(now - 100, false)
+            assertEquals(true, HabitModel.parse(Prefs(context).widget)?.habit("read")?.checked)
+            publish(now - 50, false, locked = true)
+            assertEquals(true, HabitModel.parse(Prefs(context).widget)?.locked)
+        } finally {
+            resetApp()
+        }
+    }
+
     @Test fun anOfflineSaveGetsAConnectedSyncWithoutAnotherTap() {
         val work = WorkManager.getInstance(context)
         work.cancelAllWork().result.get()
