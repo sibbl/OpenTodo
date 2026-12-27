@@ -1,0 +1,1 @@
+- **The combined Android branch checks its own release workflow again.** The Play check verifies the phone bundle here. The personal Wear OS branch still verifies both phone and watch bundles.
