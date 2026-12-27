@@ -2926,6 +2926,17 @@ export const DEFS: Record<string, Node> = {
       "checked": {
         "type": "boolean"
       },
+      "cycleEnd": {
+        "type": "string",
+        "maxLength": 10
+      },
+      "checkedOn": {
+        "type": "string",
+        "maxLength": 10
+      },
+      "checkedTiny": {
+        "type": "boolean"
+      },
       "state": {
         "$ref": "#/$defs/ShellWidgetHabitState"
       },

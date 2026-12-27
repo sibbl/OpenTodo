@@ -13,7 +13,7 @@ import android.widget.RemoteViews
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
-import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
@@ -163,13 +163,25 @@ class CalendarWidget : AppWidgetProvider() {
          * One inexact wake-up at the start of the app's next day (D7), so day headings and the ring
          * move without waiting for the next publication. Replaces the one set before.
          */
-        fun scheduleNextDay(context: Context, now: LocalDateTime = LocalDateTime.now()) {
+        fun scheduleNextDay(context: Context, withHabits: Boolean = false) {
             val prefs = Prefs(context)
             val dayStart = WidgetModel.parse(prefs.widget)?.dayStart ?: 0
-            val at = nextDayStart(now, dayStart).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val at = nextDayAlarm(ZonedDateTime.now(), dayStart)
             val intent = Intent(context, CalendarWidget::class.java).setAction(ACTION_DAY)
             val pi = PendingIntent.getBroadcast(context, 150, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            (context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.set(AlarmManager.RTC, at + 60_000, pi)
+            val alarms = context.getSystemService(AlarmManager::class.java)
+            if (withHabits) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else alarms.set(AlarmManager.RTC, at + 60_000, pi)
+        }
+
+        /** A skipped start (e.g. 02:30 in a spring gap) begins at the first valid wall time. */
+        internal fun nextDayAlarm(now: ZonedDateTime, dayStart: Int): Long {
+            val start = nextDayStart(now.toLocalDateTime(), dayStart)
+            val change = now.zone.rules.getTransition(start)
+            // In a repeated hour prefer the current offset so we never re-arm in the past.
+            val at = if (change?.isGap == true) change.instant
+                else ZonedDateTime.ofLocal(start, now.zone, now.offset).toInstant()
+            return at.toEpochMilli()
         }
 
         /** When the app's next day begins after [now]: the next [dayStart] minutes past a midnight. */

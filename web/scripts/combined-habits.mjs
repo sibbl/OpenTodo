@@ -35,7 +35,8 @@ function snapshot(data, run, withdraw = false) {
     tx.oncomplete = () => resolve([tasks.result, tallies.result, account?.result, reminders?.result])
   }).then(([tasks, tallies, prefs, reminders]) => {
     const weekStart = data.calendar?.weekStart
-    const habits = shellHabits(tasks, tallies, data.today, false, weekStart)
+    // A newer server may include avoidance habits, which have no positive check-in.
+    const habits = shellHabits(tasks.filter(task => task.habit_mode !== 'avoid'), tallies, data.today, false, weekStart)
     const series = run && tasks.find(task => task.id === run.id)
     const day = series && habitDays(series, tasks, run.date, run.date, data.today, { tallies, weekStart })[0]
     if (!run) {
@@ -165,7 +166,8 @@ async function saveSchedule({ edit, wear }, current) {
 
 async function log(api, { habits, day, due }, { id, date, op, amount, wear }, today) {
   const habit = habits.find(h => h.id === id)
-  if (!habit || !day || (date < today && date !== due && !editableDay(day, today))) return false
+  if (!habit || !day) return false
+  if (date < today && date !== due && !editableDay(day, today)) return op === 'uncheck' && amount == null && day.state === 'blank'
   if (habit.goal) {
     if (op === 'tiny') return false
     const target = op === 'uncheck' ? 0 : amount ?? (wear ? habit.goal : undefined)

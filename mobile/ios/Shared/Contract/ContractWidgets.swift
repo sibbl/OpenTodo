@@ -727,6 +727,12 @@ public struct ShellWidgetHabit: Codable, Equatable, Sendable, ContractValidating
     public var id: String
     public var title: String?
     public var checked: Bool
+    /// Last logical day of the current multi-day cycle, inclusive.
+    public var cycleEnd: String?
+    /// Actual check-in date when a check holds through cycleEnd.
+    public var checkedOn: String?
+    /// The check on checkedOn was the tiny version, even outside the history grid.
+    public var checkedTiny: Bool?
     public var state: ShellWidgetHabitState?
     public var streak: Int
     public var best: Int?
@@ -741,10 +747,13 @@ public struct ShellWidgetHabit: Codable, Equatable, Sendable, ContractValidating
     public var color: String?
     public var days: [ShellWidgetHabitDay]?
 
-    public init(id: String, title: String? = nil, checked: Bool, state: ShellWidgetHabitState? = nil, streak: Int, best: Int? = nil, amount: Double? = nil, goal: Double? = nil, nextAmount: Double? = nil, step: Double? = nil, unit: String? = nil, target: Int? = nil, period: String? = nil, kept: Int? = nil, color: String? = nil, days: [ShellWidgetHabitDay]? = nil) {
+    public init(id: String, title: String? = nil, checked: Bool, cycleEnd: String? = nil, checkedOn: String? = nil, checkedTiny: Bool? = nil, state: ShellWidgetHabitState? = nil, streak: Int, best: Int? = nil, amount: Double? = nil, goal: Double? = nil, nextAmount: Double? = nil, step: Double? = nil, unit: String? = nil, target: Int? = nil, period: String? = nil, kept: Int? = nil, color: String? = nil, days: [ShellWidgetHabitDay]? = nil) {
         self.id = id
         self.title = title
         self.checked = checked
+        self.cycleEnd = cycleEnd
+        self.checkedOn = checkedOn
+        self.checkedTiny = checkedTiny
         self.state = state
         self.streak = streak
         self.best = best
@@ -764,6 +773,9 @@ public struct ShellWidgetHabit: Codable, Equatable, Sendable, ContractValidating
         case id
         case title
         case checked
+        case cycleEnd
+        case checkedOn
+        case checkedTiny
         case state
         case streak
         case best
@@ -784,6 +796,9 @@ public struct ShellWidgetHabit: Codable, Equatable, Sendable, ContractValidating
         id = try values.decode(String.self, forKey: .id)
         title = try values.decodeIfPresent(String.self, forKey: .title)
         checked = try values.decode(Bool.self, forKey: .checked)
+        cycleEnd = try values.decodeIfPresent(String.self, forKey: .cycleEnd)
+        checkedOn = try values.decodeIfPresent(String.self, forKey: .checkedOn)
+        checkedTiny = try values.decodeIfPresent(Bool.self, forKey: .checkedTiny)
         state = try values.decodeIfPresent(String.self, forKey: .state).flatMap(ShellWidgetHabitState.init(rawValue:))
         streak = try values.decode(Int.self, forKey: .streak)
         best = try values.decodeIfPresent(Int.self, forKey: .best)
@@ -802,6 +817,12 @@ public struct ShellWidgetHabit: Codable, Equatable, Sendable, ContractValidating
     /// The limits Codable does not check: lengths, patterns, item counts and constants.
     public func validate() throws {
         guard id.utf16.count <= 200 else { throw ContractError.invalid("ShellWidgetHabit.id") }
+        if let v = cycleEnd {
+            guard v.utf16.count <= 10 else { throw ContractError.invalid("ShellWidgetHabit.cycleEnd") }
+        }
+        if let v = checkedOn {
+            guard v.utf16.count <= 10 else { throw ContractError.invalid("ShellWidgetHabit.checkedOn") }
+        }
         if let v = unit {
             guard v.utf16.count <= 40 else { throw ContractError.invalid("ShellWidgetHabit.unit") }
         }

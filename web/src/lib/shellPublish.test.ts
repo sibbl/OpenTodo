@@ -641,6 +641,78 @@ describe('habits for the Habit widget (android-habit-widget D1)', () => {
       { id: 'h-water', checked: false, streak: 1 },
     ])
   })
+
+  function published(date: string, records: string[], extra: Partial<Task>, weekStart = 1) {
+    const habit = task('h', { habit: true, recurrence: 'every day', due: { date: '2026-12-31' }, ...extra })
+    const rows = records.map((day) => task(occurrenceId('h', day), { series_id: 'h', occurrence_date: day, completed_at: NOW }))
+    return shellHabits([habit, ...rows], [], date, false, weekStart)[0]
+  }
+
+  it('keeps a weekly check through the configured last day, without filling intervening history', () => {
+    for (const recurrence of ['every week', 'every thursday']) {
+      const row = published('2026-12-27', ['2026-12-24'], { recurrence })
+      expect(row).toMatchObject({ checked: true, state: 'kept', checkedOn: '2026-12-24', cycleEnd: '2026-12-27' })
+      expect(row.days?.filter(d => d.state === 'done')).toEqual([{ day: '2026-12-24', state: 'done' }])
+      expect(published('2026-12-28', ['2026-12-24'], { recurrence }).checked).toBe(false)
+      expect(published('2026-12-27', ['2026-12-24'], { recurrence }, 0).checked).toBe(false)
+    }
+  })
+
+  it('keeps a met target but offers the next day on the way to a goal', () => {
+    const target = { habit_target: 2, habit_period: 'week' } as const
+    const dates = ['2026-12-22', '2026-12-24']
+    expect(published('2026-12-22', dates.slice(0, 1), target)).toMatchObject({ checked: true, kept: 1, cycleEnd: '2026-12-27' })
+    expect(published('2026-12-23', dates.slice(0, 1), target)).toMatchObject({ checked: false, kept: 1 })
+    expect(published('2026-12-25', dates, target)).toMatchObject({ checked: true, kept: 2, checkedOn: '2026-12-24' })
+    expect(published('2026-12-27', dates, target, 0)).toMatchObject({ checked: false, kept: 0 })
+    expect(published('2026-12-28', dates, target)).toMatchObject({ checked: false, kept: 0 })
+    expect(published('2026-12-25', dates.slice(0, 1), target).checked).toBe(false)
+  })
+
+  it('retains the first of a long month beyond the grid, then drops it on the first day of the year', () => {
+    for (const extra of [{ recurrence: 'every month' }, { recurrence: 'every 1st' }, { habit_period: 'month', habit_target: 1 }] as const) {
+      const row = published('2026-12-31', ['2026-12-01'], extra)
+      expect(row).toMatchObject({ checked: true, checkedOn: '2026-12-01', cycleEnd: '2026-12-31' })
+      expect(row.days).toHaveLength(28)
+      expect(published('2027-01-01', ['2026-12-01'], extra).checked).toBe(false)
+    }
+  })
+
+  it('preserves a tiny check beyond the history window without disclosing it while locked', () => {
+    const habit = task('h', { habit: true, recurrence: 'every month', due: { date: '2027-01-01' } })
+    const record = task(occurrenceId('h', '2026-12-01'), { series_id: 'h', occurrence_date: '2026-12-01', completed_at: NOW, tiny: true })
+    const publish = (locked: boolean) => shellHabits([habit, record], [], '2026-12-31', locked)[0]
+    expect(publish(false)).toMatchObject({ checkedOn: '2026-12-01', checkedTiny: true })
+    expect(publish(true)).toEqual({ id: 'h', checked: true, streak: expect.any(Number) })
+  })
+
+  it('respects the anchor for intervals and ignores skips, corrections and future records', () => {
+    const due = { date: '2027-01-07' }
+    expect(published('2027-01-03', ['2026-12-24'], { recurrence: 'every 2 weeks', due })).toMatchObject({
+      checked: true, cycleEnd: '2027-01-03', checkedOn: '2026-12-24',
+    })
+    expect(published('2027-01-04', ['2026-12-24'], { recurrence: 'every 2 weeks', due }).checked).toBe(false)
+    expect(published('2026-12-26', ['2026-12-25'], { recurrence: 'every 3 days' })).toMatchObject({
+      checked: true, cycleEnd: '2026-12-27',
+    })
+    expect(published('2026-12-28', ['2026-12-25'], { recurrence: 'every 3 days' }).checked).toBe(false)
+    expect(published('2026-12-31', ['2026-01-01'], { recurrence: 'every year' }).checked).toBe(true)
+    expect(published('2026-12-25', ['2026-12-26'], { recurrence: 'every week' }).checked).toBe(false)
+    const series = task('h', { habit: true, recurrence: 'every week', due })
+    const record = task(occurrenceId('h', '2026-12-24'), { series_id: 'h', occurrence_date: '2026-12-24', completed_at: NOW })
+    for (const change of [{ skipped: true }, { deleted_at: NOW }, { completed_at: null }]) {
+      expect(shellHabits([series, { ...record, ...change }], [], '2026-12-25', false)[0].checked).toBe(false)
+    }
+    const [locked] = shellHabits([series, record], [], '2026-12-25', true)
+    expect(locked).toEqual({ id: 'h', checked: true, streak: expect.any(Number) })
+  })
+
+  it('keeps daily, amount and several scheduled days independent', () => {
+    for (const recurrence of ['every day', 'every weekday', 'every thursday, friday', 'every 24th, 25th']) {
+      expect(published('2026-12-25', ['2026-12-24'], { recurrence }).checked).toBe(false)
+    }
+    expect(published('2026-12-25', ['2026-12-24'], { recurrence: 'every week', habit_amount: 3 }).checked).toBe(false)
+  })
 })
 
 describe('external links in a shell', () => {

@@ -81,11 +81,7 @@ internal object ExpressiveTiles {
         val lastClick = requestParams.currentState.lastClickableId
         if (lastClick.startsWith(ACTION_TOGGLE_HABIT_PREFIX)) {
             val habitId = lastClick.removePrefix(ACTION_TOGGLE_HABIT_PREFIX)
-            val snap = WearStore.snapshot(context) ?: return
-            val habit = snap.effectiveHabits(WearStore.pendingHabits(context)).firstOrNull { it.id == habitId } ?: return
-            if (snap.canCheckHabits) {
-                WatchMessenger.sendHabitToggle(context, habit.id, !habit.checked)
-            }
+            WatchMessenger.sendHabitToggle(context, habitId)
         }
     }
 

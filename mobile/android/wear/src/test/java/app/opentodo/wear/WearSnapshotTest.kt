@@ -14,6 +14,31 @@ class WearSnapshotTest {
         assertEquals("2026-03-05", snapshot.logicalToday(java.time.LocalDateTime.parse("2026-03-05T04:00")))
     }
 
+    @Test fun cachedChecksAndPendingActionsUseTheDisplayedCycle() {
+        val snap = WearSnapshot.parse("""{"today":"2026-12-24","dayStart":240,"habits":[
+            {"id":"daily","checked":true},
+            {"id":"week","checked":true,"checkedOn":"2026-12-22","cycleEnd":"2026-12-27"},
+            {"id":"part","checked":true,"cycleEnd":"2026-12-27","kept":1,"target":3}]}""")!!
+        val before = snap.logicalToday(java.time.LocalDateTime.parse("2026-12-25T03:59"))
+        val after = snap.logicalToday(java.time.LocalDateTime.parse("2026-12-25T04:00"))
+        assertTrue(snap.effectiveHabits(emptyMap(), before).all { it.checked })
+        val rows = snap.effectiveHabits(emptyMap(), after)
+        assertEquals(listOf(false, true, false), rows.map { it.checked })
+        assertEquals("2026-12-25", rows[0].actionDate(after))
+        assertEquals("2026-12-22", rows[1].actionDate(after))
+        assertTrue(snap.effectiveHabits(emptyMap(), "2026-12-23")[1].checked)
+        assertFalse(snap.effectiveHabits(emptyMap(), "2026-12-21")[1].checked)
+        assertTrue(snap.effectiveHabits(emptyMap(), "2026-12-27")[1].checked)
+        val monday = snap.effectiveHabits(emptyMap(), "2026-12-28")
+        assertFalse(monday.any { it.checked })
+        assertEquals("2026-12-28", monday[1].actionDate("2026-12-28"))
+        val pending = mapOf(
+            "daily" to WearSnapshot.HabitTap(true, before, 1),
+            "week" to WearSnapshot.HabitTap(false, "2026-12-22", 1),
+        )
+        assertFalse(snap.effectiveHabits(pending, after).any { it.checked })
+    }
+
     @Test fun parsesTasksAndHabitsAndAppliesOptimisticState() {
         val raw = """
             {
@@ -57,7 +82,7 @@ class WearSnapshotTest {
         assertEquals(2, snap.visibleCount(setOf("t1")))
 
         // Optimistic habit toggle checks it and bumps streak.
-        val toggled = snap.effectiveHabits(mapOf("h1" to true)).single()
+        val toggled = snap.effectiveHabits(mapOf("h1" to WearSnapshot.HabitTap(true, snap.logicalToday(), 1))).single()
         assertTrue(toggled.checked)
         assertEquals(8, toggled.streak)
     }

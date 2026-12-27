@@ -34,7 +34,7 @@ import { syncQuickAddReply } from './shellQuickAdd'
 import { currentUserId } from './sharing'
 import { compute, countedTasks, sharedIds } from './stats'
 import type { StatProject } from './statsCounted'
-import { continuedIds, habitDays, habitGoal, habitRowsOf, habitStats, habitStep, isGraduated, isOpenHabit, type HabitOptions } from './habits'
+import { continuedIds, habitCheckCycle, habitDays, habitGoal, habitRowsOf, habitStats, habitStep, isGraduated, isOpenHabit, type HabitOptions } from './habits'
 import type { HabitTally, Label, Membership, Project, Reminder, Task, UserPrefs, View, Workspace } from './types'
 import { buildTaskTree, progressMap, withoutKept, type Progress } from './subtasks'
 import { buildTree, flattenTree } from './tree'
@@ -511,7 +511,7 @@ export function shellWorkspaceInboxes(tasks: readonly Task[], all: readonly Task
 
 /**
  * Active, ungraduated habits for the Habit widget (android-habit-widget D1):
- * each habit's today check state, current streak, target/amount progress and
+ * each habit's current check state, current streak, target/amount progress and
  * 28-day history (oldest first), at most 50. Locked: id, checked and streak only.
  */
 export function shellHabits(allTasks: readonly Task[], tallies: readonly HabitTally[], today: string, locked: boolean, weekStart = 1): NonNullable<ShellWidgetData['habits']> {
@@ -530,7 +530,8 @@ export function shellHabits(allTasks: readonly Task[], tallies: readonly HabitTa
     const stats = habitStats(habit, rows, today, opts)
     const days = habitDays(habit, rows, from, today, today, opts)
     const todayCell = days.at(-1)
-    const checked = !!todayCell && (todayCell.state === 'done' || todayCell.state === 'tiny')
+    const cycle = habitCheckCycle(habit, rows, today, weekStart, stats)
+    const checked = !!cycle.checkedOn || todayCell?.state === 'done' || todayCell?.state === 'tiny'
     const streak = stats?.current ?? 0
     if (locked) return { id: habit.id, checked, streak }
     const goal = habitGoal(habit)
@@ -538,6 +539,7 @@ export function shellHabits(allTasks: readonly Task[], tallies: readonly HabitTa
     return {
       id: habit.id,
       title: habit.title,
+      ...cycle,
       checked,
       state,
       streak,

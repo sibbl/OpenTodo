@@ -96,12 +96,15 @@ object WatchMessenger {
         send(context, WearSnapshot.encodeAddAction(trimmed, UUID.randomUUID().toString(), workspaceId, projectId, dayPart, dueDate))
     }
 
-    fun sendHabitToggle(context: Context, habitId: String, nextChecked: Boolean) {
+    fun sendHabitToggle(context: Context, habitId: String) {
         val snapshot = WearStore.snapshot(context) ?: return
-        val habit = snapshot.habits.find { it.id == habitId } ?: return
         if (!snapshot.canCheckHabits) return
-        WearStore.markHabitToggled(context, habitId, nextChecked)
-        send(context, WearSnapshot.encodeHabitAction(habitId, nextChecked, snapshot.logicalToday(),
+        val today = snapshot.logicalToday()
+        val habit = snapshot.effectiveHabits(WearStore.pendingHabits(context), today).find { it.id == habitId } ?: return
+        val nextChecked = !habit.checked
+        val date = habit.actionDate(today)
+        WearStore.markHabitToggled(context, habitId, nextChecked, date)
+        send(context, WearSnapshot.encodeHabitAction(habitId, nextChecked, date,
             habit.goal?.let { if (nextChecked) it else 0.0 }))
     }
 

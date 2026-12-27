@@ -160,6 +160,121 @@ class HabitModelTest {
         assertEquals("pending", nextDay.days.last().state)
     }
 
+    @Test fun yesterdayClearsEvenWhenTheHistoryIsMissing() {
+        val json = """{"today":"2026-10-22","dayStart":240,"habits":[{"id":"run","checked":true,"amount":8,"goal":8,"step":2}]}"""
+        val model = HabitModel.parse(json)!!
+        val habit = model.habits.single()
+        val at = today.plusDays(1).atTime(4, 0)
+        assertTrue(HabitPending.apply(habit, model.logicalToday(at.minusMinutes(1)), emptyMap(), now).checked)
+        val morning = HabitPending.apply(habit, model.logicalToday(at), emptyMap(), now)
+        assertFalse(morning.checked)
+        assertEquals(0.0, morning.amount!!, 0.001)
+        assertEquals(HabitPending.OP_CHECK, HabitPending.nextOp(morning))
+        assertEquals(today.plusDays(1), HabitModel.parse(json.replace("\"dayStart\":240,", ""))!!.logicalToday(at))
+    }
+
+    @Test fun weeklyCheckSurvivesOnlyItsCycleAndUndoUsesTheActualDay() {
+        val json = """{"today":"2026-10-22","dayStart":0,"habits":[{"id":"run","checked":true,"checkedOn":"2026-10-22",
+            "cycleEnd":"2026-10-25","target":1,"kept":1,"period":"week","days":[{"day":"2026-10-22","state":"done"}]}]}"""
+        val habit = HabitModel.parse(json)!!.habits.single()
+        val sunday = today.plusDays(3)
+        val kept = HabitPending.apply(habit, sunday, emptyMap(), now)
+        assertTrue(kept.checked)
+        assertEquals(HabitPending.OP_UNCHECK, HabitPending.nextOp(kept))
+        assertEquals(listOf("2026-10-22"), kept.days.filter { it.state == "done" }.map { it.day })
+        val undo = HabitPending.record(emptyMap(), habit.id, today.toString(), HabitPending.OP_UNCHECK, false, now)
+        val undone = HabitPending.apply(habit, sunday, undo, now)
+        assertFalse(undone.checked)
+        assertEquals(0, undone.kept)
+        assertFalse(undone.days.any { it.state == "done" })
+        val monday = HabitPending.apply(habit, sunday.plusDays(1), emptyMap(), now)
+        assertFalse(monday.checked)
+        assertEquals(0, monday.kept)
+        assertEquals("done", monday.days.first().state)
+    }
+
+    @Test fun partialTargetResetsOnlyTheDailyButtonAndKeepsNewerTaps() {
+        val model = HabitModel.parse("""{"today":"2026-10-22","habits":[{"id":"swim","checked":true,"cycleEnd":"2026-10-31",
+            "period":"month","kept":1,"target":3,"days":[{"day":"2026-10-22","state":"done"}]}]}""")!!
+        val h = model.habits.single()
+        val next = today.plusDays(1)
+        val tomorrow = HabitPending.apply(h, next, emptyMap(), now)
+        assertFalse(tomorrow.checked)
+        assertEquals(1, tomorrow.kept)
+        assertEquals(0, HabitPending.apply(h, LocalDate.of(2026, 11, 1), emptyMap(), now).kept)
+        val tap = HabitPending.record(emptyMap(), h.id, next.toString(), HabitPending.OP_CHECK, false, now)
+        assertEquals(tap, HabitPending.prune(tap, model, now + 1))
+        assertEquals(2, HabitPending.apply(h, next, tap, now + 1).kept)
+    }
+
+    @Test fun anUnconfirmedTapJustBeforeDayStartStaysOnItsDay() {
+        val daily = HabitModel.parse(unlockedJson)!!.habit("h-read")!!
+        val tap = HabitPending.record(emptyMap(), daily.id, today.toString(), HabitPending.OP_TINY, false, now)
+        val morning = today.plusDays(1)
+        val fresh = HabitPending.apply(daily, morning, tap, now + 30_000)
+        assertFalse(fresh.checked)
+        assertFalse(fresh.isTiny)
+        assertEquals(morning.toString(), fresh.actionDate(morning))
+        assertEquals("tiny", fresh.days.first { it.day == today.toString() }.state)
+        val weekly = daily.copy(cycleEnd = today.plusDays(3))
+        val held = HabitPending.apply(weekly, morning, tap, now + 30_000)
+        assertTrue(held.checked)
+        assertTrue(held.isTiny)
+        assertEquals(today.toString(), held.actionDate(morning))
+        val full = HabitPending.record(tap, daily.id, held.actionDate(morning), HabitPending.OP_CHECK, false, now + 31_000)
+        assertFalse(HabitPending.apply(weekly, morning, full, now + 31_100).isTiny)
+    }
+
+    @Test fun aFreshPublicationKeepsAnUndoOnTheCarriedCheckUntilConfirmed() {
+        val json = """{"today":"2026-10-24","habits":[{"id":"read","checked":true,"checkedOn":"2026-10-22","cycleEnd":"2026-10-25"}]}"""
+        val model = HabitModel.parse(json)!!
+        val habit = model.habits.single()
+        val undo = HabitPending.record(emptyMap(), habit.id, today.toString(), HabitPending.OP_UNCHECK, false, now)
+        assertEquals(undo, HabitPending.prune(undo, model, now + 1))
+        assertFalse(HabitPending.apply(habit, today.plusDays(2), undo, now + 1).checked)
+        val confirmed = HabitModel.parse(json.replace("true", "false"))
+        assertTrue(HabitPending.prune(undo, confirmed, now + 2).isEmpty())
+        val locked = HabitModel.parse(json.replace("\"today\":", "\"locked\":true,\"today\":"))!!.habits.single()
+        assertNull(locked.checkedOn)
+        assertNull(locked.cycleEnd)
+        for (invalid in listOf("2026-10-29", "2026-02-31", "2026-10-22:check")) {
+            assertNull(HabitModel.parse(json.replace("2026-10-22", invalid))!!.habits.single().checkedOn)
+        }
+    }
+
+    @Test fun aCarriedTinyCheckOutlivesTheGridAndKeepsItsDayWhenTravelling() {
+        val json = """{"today":"2026-12-30","habits":[{"id":"read","checked":true,"checkedTiny":true,
+            "checkedOn":"2026-12-01","cycleEnd":"2026-12-31","days":[{"day":"2026-12-30","state":"blank"}]}]}"""
+        val h = HabitModel.parse(json)!!.habits.single()
+        for (day in listOf(29, 30, 31)) {
+            val date = LocalDate.of(2026, 12, day)
+            val shown = HabitPending.apply(h, date, emptyMap(), now)
+            assertTrue(shown.checked)
+            assertTrue(shown.isTiny)
+            assertEquals("2026-12-01", shown.actionDate(date))
+            assertEquals(HabitPending.OP_CHECK, HabitPending.nextOp(shown, allowUpgradeFromTiny = true))
+        }
+        for (date in listOf(LocalDate.of(2026, 11, 30), LocalDate.of(2027, 1, 1))) {
+            val shown = HabitPending.apply(h, date, emptyMap(), now)
+            assertFalse(shown.checked)
+            assertFalse(shown.isTiny)
+        }
+    }
+
+    @Test fun aSkippedDayStartUsesTheFirstValidMinute() {
+        val before = LocalDate.of(2026, 3, 29).atTime(1, 59)
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        val expected = before.toLocalDate().atTime(3, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(expected, CalendarWidget.nextDayAlarm(before.atZone(zone), 150))
+    }
+
+    @Test fun aRepeatedDayStartNeverArmsAnAlarmInThePast() {
+        val early = LocalDate.of(2026, 10, 25).atTime(2, 15).atZone(java.time.ZoneId.of("Europe/Berlin"))
+        for (now in listOf(early, early.withLaterOffsetAtOverlap())) {
+            assertEquals(now.plusMinutes(15).toInstant().toEpochMilli(), CalendarWidget.nextDayAlarm(now, 150))
+        }
+    }
+
     @Test
     fun `size modes work as specified`() {
         assertEquals(HabitWidget.SizeMode.COMPACT, HabitWidget.sizeMode(70, 70))
