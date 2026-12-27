@@ -1,0 +1,1 @@
+- **Android skips reminders for habits you already checked.** A widget check now keeps a later alarm or delayed push quiet, even offline. Partial amounts still get reminders.

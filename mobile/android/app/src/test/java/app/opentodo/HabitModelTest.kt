@@ -12,6 +12,28 @@ class HabitModelTest {
     private val now = 1_792_670_400_000L
     private val today = LocalDate.of(2026, 10, 22)
 
+    @Test fun onlyASavedCheckCoveringTheFiringDaySilencesItsReminder() {
+        val model = HabitModel.parse("""{"today":"2026-10-22","dayStart":240,"habits":[
+            {"id":"read","checked":true},
+            {"id":"water","checked":false,"amount":2,"goal":4},
+            {"id":"call","checked":true,"checkedOn":"2026-10-20","cycleEnd":"2026-10-25"},
+            {"id":"run","checked":true,"kept":1,"target":3,"cycleEnd":"2026-10-25"}
+        ]}""")!!
+        val evening = today.atTime(20, 0)
+        assertTrue(model.coversReminder("read", evening))
+        assertFalse(model.coversReminder("water", evening))
+        assertFalse(model.coversReminder("other", evening))
+        assertFalse(model.coversReminder("read", evening.minusDays(1)))
+        assertTrue(model.coversReminder("read", today.plusDays(1).atTime(3, 59)))
+        assertFalse(model.coversReminder("read", today.plusDays(1).atTime(4, 0)))
+        assertTrue(model.coversReminder("run", evening))
+        assertFalse(model.coversReminder("run", evening.plusDays(1)))
+        assertTrue(model.coversReminder("call", evening.minusDays(2)))
+        assertFalse(model.coversReminder("call", evening.minusDays(3)))
+        assertTrue(model.coversReminder("call", evening.plusDays(3)))
+        assertFalse(model.coversReminder("call", evening.plusDays(4)))
+    }
+
     private val unlockedJson = """
         {
           "updatedAt": 1792670400000,

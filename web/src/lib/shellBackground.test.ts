@@ -172,6 +172,19 @@ describe('startBackgroundRun', () => {
     expect(JSON.parse(publish.mock.lastCall![0]).habits).toMatchObject([{ id, checked: true }])
   })
 
+  it('moves the evening alarm before closing a widget run on Android without notification withdrawal', async () => {
+    const schedule = vi.fn()
+    window.opentodoShell!.scheduleReminders = schedule
+    const { id } = (await createHabit({ title: 'Read', rule: 'every day', tiny: '', anchor: '', part: null, remindAt: '20:00' }))!
+    const date = logicalToday()
+    const search = `?habit=${id}@${date}:check`
+    await handleShellUrl(() => false, { pathname: '/habits', search, hash: '' } as Location, history, async () => undefined)
+    await startBackgroundRun({ ...clock(), search })
+    expect(schedule).toHaveBeenCalledBefore(done)
+    const tomorrow = new Date(`${addDaysISO(date, 1)}T20:00:00`).getTime()
+    expect(JSON.parse(schedule.mock.lastCall![0])).toMatchObject([{ taskId: id, fireAt: tomorrow }])
+  })
+
   it('hands over the answered habit reminder before closing the background page', async () => {
     const withdraw = vi.fn()
     window.opentodoShell = { ...window.opentodoShell!, capabilities: ['reminders', 'widgets', 'background', 'withdraw-reminders'], withdrawReminders: withdraw }

@@ -92,7 +92,8 @@ export async function startBackgroundRun(opts: { now?: () => number; sleep?: (ms
   if (checked || saved) {
     await import('./shellPublish').then(async (m) => {
       if (has('widgets')) await m.publishToday()
-      if (has('withdraw-reminders')) await m.publishReminders()
+      // Replacing future alarms is independent of closing notifications already on screen.
+      if (has('reminders') || has('withdraw-reminders')) await m.publishReminders()
     }).catch(() => undefined)
   }
   backgroundDone({

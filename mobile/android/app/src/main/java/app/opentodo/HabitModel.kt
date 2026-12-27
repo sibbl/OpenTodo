@@ -52,6 +52,16 @@ data class HabitModel(
 
     fun habit(id: String?): Habit? = if (id == null) null else habits.firstOrNull { it.id == id }
 
+    /** Match the firing, even if a queued push arrives later. Only saved checks count. */
+    fun coversReminder(taskId: String, firing: LocalDateTime): Boolean {
+        val row = habit(taskId)?.takeIf { it.checked } ?: return false
+        val day = logicalToday(firing)
+        if (row.asOf == day) return true
+        val first = row.checkedOn ?: return false
+        val last = row.cycleEnd ?: return false
+        return day in first..last
+    }
+
     fun pickable(): List<Habit> = if (locked) emptyList() else habits.filter { it.title != null }
 
     companion object {

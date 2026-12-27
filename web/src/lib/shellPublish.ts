@@ -34,7 +34,7 @@ import { syncQuickAddReply } from './shellQuickAdd'
 import { currentUserId } from './sharing'
 import { compute, countedTasks, sharedIds } from './stats'
 import type { StatProject } from './statsCounted'
-import { continuedIds, habitCheckCycle, habitDays, habitGoal, habitRowsOf, habitStats, habitStep, isAvoidHabit, isGraduated, isOpenHabit, type HabitOptions } from './habits'
+import { checkableHabits, habitCheckCycle, habitDays, habitGoal, habitRowsOf, habitStats, habitStep, type HabitOptions } from './habits'
 import type { HabitTally, Label, Membership, Project, Reminder, Task, UserPrefs, View, Workspace } from './types'
 import { buildTaskTree, progressMap, withoutKept, type Progress } from './subtasks'
 import { buildTree, flattenTree } from './tree'
@@ -520,10 +520,7 @@ export function shellWorkspaceInboxes(tasks: readonly Task[], all: readonly Task
  * 28-day history (oldest first), at most 50. Locked: id, checked and streak only.
  */
 export function shellHabits(allTasks: readonly Task[], tallies: readonly HabitTally[], today: string, locked: boolean, weekStart = 1): NonNullable<ShellWidgetData['habits']> {
-  const continued = continuedIds(allTasks)
-  const active = allTasks
-    .filter((task) => isOpenHabit(task) && !isAvoidHabit(task) && !isGraduated(task) && !continued.has(task.id))
-    .slice()
+  const active = checkableHabits(allTasks)
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
     .slice(0, HABIT_MAX)
   if (!active.length) return []
@@ -814,7 +811,6 @@ export async function publishToday(now = Date.now()): Promise<void> {
   const today = logicalToday(undefined, now)
   const locked = enc.enabled && !enc.unlocked
   const open = widgetTasks(tasks, projects)
-  const weekStart = currentDateTime().weekStart
   // A tap on a calendar day opens Day only where the current workspace has Calendar on (workspace-feature-switches).
   const dayView = workspaces.list.find((w) => w.id === workspaces.current)?.features?.calendar !== false
   const inboxDisplay = listDisplayOf('inbox', prefs)
@@ -836,7 +832,7 @@ export async function publishToday(now = Date.now()): Promise<void> {
     ...(!locked && dayPartsOn(prefs) ? { wearDayParts: true } : {}),
     completed: shellCompleted(tasks, projects, memberships, me, today, locked),
     upcoming: shellUpcoming(open, today, locked, me, projects, progress, upcomingOptions(tasks, open, projects, prefs, today), partition),
-    calendar: shellCalendar(open, projects, today, locked, weekStart, dayView, widgetCompleted(tasks, projects)),
+    calendar: shellCalendar(open, projects, today, locked, currentDateTime().weekStart, dayView, widgetCompleted(tasks, projects)),
     // The current workspace's Inbox (workspaces: the Inbox is per workspace), in its own order
     // (Display options, user_prefs inbox_sort_by and inbox_sort_dir).
     inbox: shellInbox(open, tasks, locked, {
@@ -857,7 +853,7 @@ export async function publishToday(now = Date.now()): Promise<void> {
       }),
     } : {}),
     // The Habit widget's active habits and 28-day history (android-habit-widget D1).
-    habits: shellHabits(tasks, tallies, today, locked, weekStart),
+    habits: shellHabits(tasks, tallies, today, locked, currentDateTime().weekStart),
     // The icon badge (ios-app-icon-badge D1): the installed web app's count, from the same tasks
     // (the current workspace's visible open tasks), only to a shell that sets it.
     ...(has('badge') ? { badge: shellBadge(deriveSets(byIdOrder(tasks), projects, workspaces).here.filter((task) => !task.completed_at), today, me, badgeMode()) } : {}),

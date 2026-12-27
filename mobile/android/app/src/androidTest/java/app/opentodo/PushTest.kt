@@ -67,6 +67,18 @@ class PushTest {
 
     private fun reminderShown(): StatusBarNotification? = shown().firstOrNull { it.id == Notifier.notificationId(REMINDER_ID) }
 
+    @Test fun latePushForACheckedHabitLeavesTheNextAlarmAlone() {
+        val date = java.time.Instant.ofEpochMilli(FIRE_AT).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val prefs = Prefs(context)
+        prefs.widget = """{"today":"$date","habits":[{"id":"task-1","checked":true}]}"""
+        val later = FIRE_AT + 86_400_000L
+        prefs.reminders = ReminderSchedule.toJson(listOf(ShellReminder(REMINDER_ID, "task-1", later, null)))
+        receive(message("token-1"))
+        assertEquals(later, Scheduler.find(context, REMINDER_ID)?.fireAt)
+        assertNull(reminderShown())
+        assertFalse(ReminderSchedule.wasShown(prefs.remindersShown, REMINDER_ID, FIRE_AT))
+    }
+
     @Test fun aPushedReminderShowsTheAlarmsNotificationOnce() {
         // The same reminder is in the phone's schedule, an hour ahead.
         val scheduled = JSONObject().put("id", REMINDER_ID).put("taskId", "task-1").put("fireAt", System.currentTimeMillis() + 60 * 60_000)

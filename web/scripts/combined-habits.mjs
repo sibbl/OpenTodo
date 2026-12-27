@@ -1,3 +1,4 @@
+import { logicalDay } from '../src/lib/dates'
 import { dayPartOf, dayPartsOn } from '../src/lib/dayParts'
 import { editableDay, habitDays } from '../src/lib/habits'
 import { canEditTask } from '../src/lib/sharing'
@@ -195,7 +196,11 @@ function install(shell) {
   let published
   const firstPublication = new Promise(resolve => { published = resolve })
   const withdraw = shell.capabilities.includes('withdraw-reminders') && !!shell.withdrawReminders
+  const alarms = shell.capabilities.includes('background') && shell.capabilities.includes('reminders') && shell.scheduleReminders
+  let schedule, savedHabits, rescheduled
   function invalidate() {
+    schedule = savedHabits = undefined
+    rescheduled?.()
     invalidated = true
     latest = pending = undefined
     published()
@@ -207,6 +212,22 @@ function install(shell) {
     do { read = pending; await read } while (read !== pending)
   }
   const current = () => !invalidated && !!latest
+  // Let the running engine move relative alarms to the next occurrence. A missed
+  // occurrence can still project onto today. Retire only that firing, preserving
+  // the engine's full privacy, sound and permission choices for every other row.
+  async function finishAlarms() {
+    if (!alarms) return
+    await settle()
+    if (!current() || !savedHabits || !schedule?.length) return
+    const checked = new Map(savedHabits.filter(h => h.checked).map(h => [h.id, h]))
+    const keep = schedule.filter(r => {
+      const row = checked.get(r.taskId)
+      if (!row) return true
+      const day = logicalDay(r.fireAt, latest.dayStart ?? 0)
+      return day !== latest.today && !(row.checkedOn <= day && day <= row.cycleEnd)
+    })
+    if (keep.length !== schedule.length) await shell.scheduleReminders(JSON.stringify(keep))
+  }
   async function publishAfterSave() {
     // Reusing the pre-tap timestamp lets a concurrent refresh outrank the
     // new check even when it read the old state.
@@ -215,6 +236,14 @@ function install(shell) {
   }
   window.opentodoShell = Object.freeze({
     ...shell,
+    ...(alarms && {
+      async scheduleReminders(json) {
+        if (!invalidated) schedule = JSON.parse(json)
+        const permission = await shell.scheduleReminders(json)
+        rescheduled?.()
+        return permission
+      },
+    }),
     clearWidgets() {
       invalidate()
       shell.clearWidgets()
@@ -227,10 +256,12 @@ function install(shell) {
         if (native || !data.locked) return shell.publishWidget(json)
         return data.today ? shell.publishWidget(JSON.stringify({ ...data, habits: [] })) : shell.clearWidgets()
       }
+      savedHabits = undefined
       latest = data
       published()
       const read = snapshot(data, undefined, withdraw).then(({ habits, withdrawals }) => {
         if (pending !== read) return
+        savedHabits = habits
         if (withdrawals.length) shell.withdrawReminders(JSON.stringify(withdrawals))
         const enriched = JSON.stringify({ ...data, habits, actions: [...data.actions, 'habit-check'] })
         if (enriched.length > 512 * 1024) return shell.publishWidget(json)
@@ -277,6 +308,7 @@ function install(shell) {
         const data = latest
         const before = await snapshot(data, run)
         if (!current() || !await log(api, before, run, data.today)) return
+        const next = alarms && (schedule?.length || run.op === 'uncheck') && new Promise(resolve => { rescheduled = resolve })
         if (run.wear) {
           result.wear = { id: run.wear, status: 'applied' }
         } else {
@@ -286,6 +318,11 @@ function install(shell) {
         result.syncPending = true
         json = JSON.stringify(result)
         await publishAfterSave()
+        if (next && current()) {
+          let timeout
+          await Promise.race([next, new Promise(resolve => { timeout = setTimeout(resolve, 2000) })])
+          clearTimeout(timeout)
+        }
         if (await waitForSync()) {
           delete result.syncPending
           json = JSON.stringify(result)
@@ -294,6 +331,7 @@ function install(shell) {
       } catch {
         // Missing module or failed op. Leave the action unacknowledged for the worker.
       } finally {
+        await finishAlarms().catch(() => undefined)
         shell.backgroundDone(json)
       }
     },

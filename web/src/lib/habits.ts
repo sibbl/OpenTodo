@@ -645,6 +645,12 @@ export function continuedIds(tasks: readonly Task[]): Set<string> {
   return out
 }
 
+// Positive check-ins belong to the current piece of each active habit.
+export function checkableHabits(tasks: readonly Task[]): Task[] {
+  const continued = continuedIds(tasks)
+  return tasks.filter((task) => isOpenHabit(task) && !isAvoidHabit(task) && !isGraduated(task) && !continued.has(task.id))
+}
+
 /** A row a habit's streak reads: a habit, an occurrence record of a series, or part of a split lineage. */
 const habitRow = (t: Task | undefined) => !!t && (!!t.habit || !!t.series_id || !!t.split_from)
 

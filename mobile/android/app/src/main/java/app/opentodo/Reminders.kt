@@ -19,6 +19,8 @@ import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import java.time.Instant
+import java.time.ZoneId
 import app.opentodo.contract.ContractException
 import app.opentodo.contract.parseShellReminderWithdrawals
 
@@ -218,7 +220,8 @@ object Notifier {
      * the id comes from the reminder's id, so whichever arrives second replaces the first, and
      * without another sound. A firing already shown is not shown again (a notification the
      * user dismissed stays away). [due] is the body ("Today 14:00", push-due-date), else "Reminder".
-     * False when notifications are not allowed. An [urgent] reminder rings as an alarm
+     * False when notifications are not allowed or this habit is already checked. A suppressed
+     * push must leave the next alarm with the same ID intact. An [urgent] reminder rings as an alarm
      * (android-urgent-alarms D1); a push reads the flag from the schedule. A [silent] one goes
      * on the quiet channel (reminder-sound D3), its flag read from the schedule the same way.
      */
@@ -229,6 +232,11 @@ object Notifier {
     ): Boolean {
         if (!Scheduler.notificationsAllowed(context)) return false
         val prefs = Prefs(context)
+        // An older WebView may have armed this before the widget saved its check.
+        HabitModel.parse(prefs.widget)?.let { habits ->
+            val firing = Instant.ofEpochMilli(fireAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
+            if (habits.coversReminder(taskId, firing)) return false
+        }
         if (ReminderSchedule.wasShown(prefs.remindersShown, reminderId, fireAt)) return true
         val n = if (urgent) alarmNotification(context, reminderId, taskId, title, fireAt, due) else reminderNotification(context, reminderId, taskId, title, fireAt, due, silent)
         return try {
@@ -381,6 +389,8 @@ class AlarmReceiver : BroadcastReceiver() {
         if (intent.data?.toString() == CHECK) return HiddenRun.enqueueRefresh(context)
         val id = intent.data?.schemeSpecificPart ?: return
         val r = Scheduler.find(context, id) ?: return
+        // The broadcast carries only the ID. A refresh can already have moved it to tomorrow.
+        if (r.fireAt > System.currentTimeMillis()) return
         Notifier.reminder(context, r)
         HiddenRun.enqueueRefresh(context)
     }

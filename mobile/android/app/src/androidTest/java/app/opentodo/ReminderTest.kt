@@ -92,6 +92,34 @@ class ReminderTest {
         return n!!
     }
 
+    @Test fun eveningAlarmsRespectTheSavedWidgetCheckAndItsUndo() {
+        val date = java.time.LocalDate.now()
+        val evening = date.atTime(20, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val read = ShellReminder("r-read", "read", evening, "Read")
+        val fruit = ShellReminder("r-fruit", "fruit", evening, "Fruit")
+        val prefs = Prefs(context)
+        fun saved(checked: Boolean) {
+            prefs.widget = """{"today":"$date","dayStart":0,"habits":[{"id":"read","checked":$checked},{"id":"fruit","checked":false}]}"""
+        }
+        saved(true)
+        assertEquals(false, Notifier.reminder(context, read))
+        assertTrue(Notifier.reminder(context, fruit))
+        waitForNotification(fruit.id)
+        assertEquals(null, shown(read.id))
+        saved(false)
+        assertTrue(Notifier.reminder(context, read))
+        waitForNotification(read.id)
+    }
+
+    @Test fun oldBroadcastDoesNotFireTheReplacementAlarmEarly() {
+        val at = System.currentTimeMillis() + 3_600_000L
+        val later = ShellReminder("moved", "read", at, "Read")
+        Scheduler.replace(context, ReminderSchedule.toJson(listOf(later)))
+        AlarmReceiver().onReceive(context, Intent().setData(android.net.Uri.parse("opentodo-reminder:moved")))
+        assertEquals(false, ReminderSchedule.wasShown(Prefs(context).remindersShown, later.id, at))
+        assertEquals(at, Scheduler.find(context, later.id)?.fireAt)
+    }
+
     @Test fun anExactAlarmFiresTheNotification() {
         assertTrue("exact alarms allowed for the test", Scheduler.canExact(context))
         Scheduler.replace(context, schedule("r1", 3_000))

@@ -44,10 +44,12 @@ async function fixture(mode = 'visible', answered = true) {
   })
   const messages = []
   const withdrawals = []
+  const schedules = []
   const window = {
     opentodoShell: Object.freeze({
-      capabilities: background ? ['widgets', 'withdraw-reminders', 'background', ...(watch ? ['wear-action'] : [])] : ['widgets'],
+      capabilities: background ? ['widgets', 'reminders', 'withdraw-reminders', 'background', ...(watch ? ['wear-action'] : [])] : ['widgets'],
       wearAction: async () => JSON.stringify({ id: 'watch', action: JSON.stringify({ kind: 'habit', id: 'a', date: today, checked: true }) }),
+      scheduleReminders: async json => { schedules.push(JSON.parse(json)); return 'granted' },
       withdrawReminders: json => withdrawals.push(JSON.parse(json)),
       publishWidget: json => messages.push(JSON.parse(json)),
       clearWidgets: () => messages.push('clear'),
@@ -61,7 +63,7 @@ async function fixture(mode = 'visible', answered = true) {
   const document = { querySelector: () => { requests.push('module'); return null } }
   runInNewContext(script, { URL, TextEncoder, location, window, indexedDB, document, setTimeout, clearTimeout })
   const shell = window.opentodoShell
-  return { shell, messages, requests, withdrawals, indexedDB, publish: data => shell.publishWidget(JSON.stringify(data)) }
+  return { shell, messages, requests, withdrawals, schedules, indexedDB, publish: data => shell.publishWidget(JSON.stringify(data)) }
 }
 
 test('a stock server publishes the same weekly check through Sunday then opens a new week', async () => {
@@ -229,4 +231,29 @@ test('unlocked stock publications carry flexible day parts and the account setti
   await shell.backgroundDone()
   assert.equal(messages[0].wearDayParts, true)
   assert.equal(messages[0].tasks[0].dayPart, 'morning')
+})
+
+test('stock background Done retires only alarms for the checked day before closing', async () => {
+  const { shell, schedules, publish } = await fixture('done')
+  const evening = new Date(today + 'T20:00:00').getTime()
+  const notice = { id: 'notice', taskId: 'a', fireAt: evening }
+  const open = { ...notice, taskId: 'b', id: 'other', silent: true }
+  const next = { ...notice, id: 'later', fireAt: evening + 86400000 }
+  publish(publication)
+  assert.equal(await shell.scheduleReminders(JSON.stringify([notice, open, next])), 'granted')
+  await shell.backgroundDone()
+  assert.deepEqual(schedules.at(-1), [open, next])
+})
+
+test('an unchecked habit, cleared schedule or lock cannot replay an earlier schedule', async () => {
+  for (const mode of ['open', 'off', 'locked']) {
+    const { shell, schedules, publish } = await fixture('done', mode !== 'open')
+    publish(publication)
+    const list = [{ id: 'notice', taskId: 'a', fireAt: new Date(today + 'T20:00:00').getTime() }]
+    await shell.scheduleReminders(JSON.stringify(list))
+    if (mode === 'off') await shell.scheduleReminders('[]')
+    if (mode === 'locked') publish({ ...publication, locked: true })
+    await shell.backgroundDone()
+    assert.deepEqual(schedules, mode === 'off' ? [list, []] : [list])
+  }
 })

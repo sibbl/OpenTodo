@@ -263,7 +263,7 @@ Each list shows the same task details as the app, its circle in the colour of it
 
 The widgets list the tasks the app's own lists show: open subtasks you [kept](keep-open-subtasks.md) when completing their parent stay out, and so do tasks of archived or trashed projects. The View widget uses your workspace choices. The separate Inbox widget follows the workspace you are in.
 
-**Habit** tracks one habit. Pick it when you add the widget. Tap the check to record today. Tap again to undo the check on the day you made it. Daily checks and amounts reset when your day starts, even offline. A weekly or monthly check stays until the next week or month. For a goal like three days a week, the button resets each day until you reach three. Offline checks sync when you reconnect.
+**Habit** tracks one habit. Pick it when you add the widget. Tap the check to record today. Tap again to undo the check on the day you made it. Daily checks and amounts reset when your day starts, even offline. A weekly or monthly check stays until the next week or month. For a goal like three days a week, the button resets each day until you reach three. Once a check is saved on the phone, reminders for that habit stay quiet for the rest of the day or completed cycle. If you have only reached part of a daily amount, the remaining reminders still arrive. Offline checks sync when you reconnect.
 
 **Habits** shows a scrolling list. Tap the circle beside a habit to check in, or tap the heading to open Habits. The count includes weekly and monthly checks until their next cycle starts.
 
