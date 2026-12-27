@@ -44,8 +44,8 @@ export async function storeHabits(entries: string[], stored: HabitUrlEntry[]): P
 }
 
 /**
- * The Habit widget's toggle (android-habit-widget D3): checks in or takes back today's check-in
- * through habitActions (op log), applying each check-in to its stored logical date. Idempotent when the habit is already in the requested state.
+ * Apply the widget's check or Undo to the stored logical date through habitActions.
+ * A repeated request for the same state leaves the op log unchanged.
  */
 export async function applyWidgetHabit(id: string, date: string, op: HabitActionOp, now = Date.now(), amount?: number): Promise<boolean> {
   const today = logicalToday(undefined, now)
@@ -58,7 +58,8 @@ export async function applyWidgetHabit(id: string, date: string, op: HabitAction
   const [day] = habitDays(series, rows, date, date, today, { tallies })
   if (!day || day.date !== date) return false
   const due = series.due?.date
-  if (date < today && date !== due && !editableDay(day, today)) return false
+  // Clearing the earliest check can leave a blank day. A retried Undo is already complete.
+  if (date < today && date !== due && !editableDay(day, today)) return op === 'uncheck' && amount == null && day.state === 'blank'
   if (habitGoal(series) > 0) {
     if (op === 'tiny' || (op === 'uncheck' && amount != null)) return false
     const target = op === 'uncheck' ? 0 : amount

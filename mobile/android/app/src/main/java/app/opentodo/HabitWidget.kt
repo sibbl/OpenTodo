@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
  * The resizable Habit tracker widget (android-habit-widget): tracks one chosen habit per
  * widget instance, adapting cleanly from a 1×1 one-tap check tile to a wide card with a
  * 7-day dot strip and a 2×2+ card with a 4-week (28-day) mini heatmap grid.
- * Tapping the check button (or whole 1×1 tile) optimistically flips today's state and syncs
+ * Tapping the check button (or whole 1×1 tile) updates the displayed check and syncs
  * through [HiddenRun]; tapping the title/card on larger sizes opens the habit in the app.
  */
 class HabitWidget : AppWidgetProvider() {
@@ -115,7 +115,7 @@ class HabitWidget : AppWidgetProvider() {
             if (habit.target != null && habit.kept != null) {
                 return "${habit.kept}/${habit.target} · $streak"
             }
-            return if (habit.checked) "$streak · " + context.getString(R.string.widget_habit_done_today)
+            return if (habit.checked && (habit.checkedOn == null || habit.checkedOn == habit.asOf)) "$streak · " + context.getString(R.string.widget_habit_done_today)
             else streak
         }
 
@@ -124,7 +124,9 @@ class HabitWidget : AppWidgetProvider() {
             return if (kotlin.math.abs(v - rounded) < 0.001) rounded.toString() else String.format(java.util.Locale.getDefault(), "%.1f", v)
         }
 
-        fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        fun draw(context: Context, manager: AppWidgetManager, ids: IntArray, scheduleDay: Boolean = true) {
+            // The picker and the launcher can draw the first widget before any publication.
+            if (scheduleDay) CalendarWidget.scheduleNextDay(context, withHabits = true)
             val prefs = Prefs(context)
             val rawWidget = prefs.widget
             val model = HabitModel.parse(rawWidget)
@@ -270,7 +272,9 @@ class HabitsListWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)
 
     companion object {
-        fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        fun draw(context: Context, manager: AppWidgetManager, ids: IntArray, scheduleDay: Boolean = true) {
+            // The picker and the launcher can draw the first widget before any publication.
+            if (scheduleDay) CalendarWidget.scheduleNextDay(context, withHabits = true)
             val prefs = Prefs(context)
             val rawWidget = prefs.widget
             val model = HabitModel.parse(rawWidget)

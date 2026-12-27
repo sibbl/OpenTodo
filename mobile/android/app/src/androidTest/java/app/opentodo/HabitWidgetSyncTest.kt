@@ -34,6 +34,39 @@ class HabitWidgetSyncTest {
         }
     }
 
+    @Test fun anUpgradeRefreshesAnUnlockedPublicationWithoutCycleDates() {
+        val work = WorkManager.getInstance(context)
+        work.cancelAllWork().result.get()
+        work.pruneWork().result.get()
+        resetApp()
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody(
+            """<!doctype html><script>window.opentodoShell.backgroundDone("{}")</script>""",
+        ))
+        server.start()
+        try {
+            val prefs = Prefs(context)
+            prefs.server = server.url("/").toString().removeSuffix("/").replace("127.0.0.1", "localhost")
+            val replaced = android.content.Intent(android.content.Intent.ACTION_MY_PACKAGE_REPLACED)
+            fun upgrade(locked: Boolean) {
+                prefs.widget = """{"today":"${java.time.LocalDate.now()}","count":0,"tasks":[],"locked":$locked,
+                    "actions":["habit-check"],"habits":[{"id":"read","checked":false}]}"""
+                BootReceiver().onReceive(context, replaced)
+            }
+            fun refreshes() = work.getWorkInfosForUniqueWork("pushed").get()
+            upgrade(true)
+            assertEquals(0, refreshes().size)
+            upgrade(false)
+            waitUntil("connected refresh after upgrade") { refreshes().isNotEmpty() }
+            assertEquals(NetworkType.CONNECTED, refreshes().single().constraints.requiredNetworkType)
+        } finally {
+            work.cancelAllWork().result.get()
+            work.pruneWork().result.get()
+            server.shutdown()
+            resetApp()
+        }
+    }
+
     @Test fun anOfflineSaveGetsAConnectedSyncWithoutAnotherTap() {
         val work = WorkManager.getInstance(context)
         work.cancelAllWork().result.get()
@@ -41,7 +74,7 @@ class HabitWidgetSyncTest {
         resetApp()
         val paths = CopyOnWriteArrayList<String>()
         val server = MockWebServer()
-        val date = "2026-12-25"
+        val date = java.time.LocalDate.now().toString()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path ?: "/"

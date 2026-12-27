@@ -900,6 +900,12 @@ export interface ShellWidgetHabit {
   id: string
   title?: string
   checked: boolean
+  /** Last logical day of the current multi-day cycle, inclusive. */
+  cycleEnd?: string
+  /** Actual check-in date when a check holds through cycleEnd. */
+  checkedOn?: string
+  /** The check on checkedOn was the tiny version, even outside the history grid. */
+  checkedTiny?: boolean
   state?: ShellWidgetHabitState
   streak: number
   best?: number

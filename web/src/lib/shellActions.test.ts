@@ -8,6 +8,7 @@ import { occurrenceId } from './ids'
 import { completeTask, createTask, mutate, resetDeviceId } from './ops'
 import { addReminder } from './reminders'
 import { afterFirstSync, applyReminderAction, handleShellUrl, pendingCompleteLink, pendingSnooze, reminderActionsApplied, reminderActionsFailed, shellUrlAction, takeQuickAddDraft } from './shellActions'
+import { applyWidgetHabit } from './shellWidgetHabit'
 import { createHabit } from './habitActions'
 import { addDaysISO, logicalToday } from './dates'
 import type { Op } from './types'
@@ -368,6 +369,20 @@ describe('shell address actions', () => {
     expect(takeQuickAddDraft()).toBeNull()
     expect(location.search).toBe('')
     expect(await db.tasks.count()).toBe(0)
+  })
+
+  it('undoes a carried check on the original date and leaves the new day alone', async () => {
+    const today = logicalToday()
+    const yesterday = addDaysISO(today, -1)
+    const { id } = (await createHabit({ title: 'Read', rule: 'every week', tiny: '', anchor: '', part: null }))!
+    await mutate('task', id, { due: { date: yesterday } })
+    expect(await applyWidgetHabit(id, yesterday, 'check')).toBe(true)
+    expect((await db.tasks.get(occurrenceId(id, yesterday)))?.completed_at).toBeTruthy()
+    expect(await applyWidgetHabit(id, yesterday, 'uncheck')).toBe(true)
+    expect(await applyWidgetHabit(id, yesterday, 'uncheck')).toBe(true)
+    const records = await db.tasks.where('series_id').equals(id).toArray()
+    expect(records.filter(r => !r.deleted_at && r.completed_at)).toEqual([])
+    expect(await db.tasks.get(occurrenceId(id, today))).toBeUndefined()
   })
 
   it('habit toggle checks in and unchecks today only in a background run (android-habit-widget D3)', async () => {

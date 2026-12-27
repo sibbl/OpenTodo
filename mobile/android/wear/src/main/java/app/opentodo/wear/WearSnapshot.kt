@@ -129,7 +129,11 @@ data class WearSnapshot(
         val state: String?,
         val streak: Int,
         val goal: Double? = null,
+        val cycleEnd: String? = null,
+        val checkedOn: String? = null,
+        val canHold: Boolean = false,
     ) {
+        fun actionDate(on: String): String = checkedOn ?: on
         val isTiny: Boolean get() = state == "tiny"
     }
 
@@ -357,16 +361,25 @@ data class WearSnapshot(
         return (v.count - hidden).coerceAtLeast(0)
     }
 
-    /** Habits with optimistic pending toggles applied. */
-    fun effectiveHabits(pendingHabitOps: Map<String, Boolean>): List<HabitRow> {
+    data class HabitTap(val checked: Boolean, val date: String, val at: Long)
+
+    /** Use the date of the check for Undo, including after the tile has been cached overnight. */
+    fun effectiveHabits(pendingHabitOps: Map<String, HabitTap>, on: String = logicalToday()): List<HabitRow> {
         if (locked) return emptyList()
-        return habits.map { h ->
-            val target = pendingHabitOps[h.id] ?: return@map h
-            if (target == h.checked) h
+        return habits.map { row ->
+            val sameDay = today == null || today == on
+            val inCycle = row.cycleEnd != null && on <= row.cycleEnd
+            val h = if (sameDay || (inCycle && row.checkedOn != null && row.checkedOn <= on)) row
+                else row.copy(checked = false, checkedOn = null, state = "due")
+            val tap = pendingHabitOps[h.id] ?: return@map h
+            if (tap.date != on && !(inCycle && (tap.date == h.checkedOn ||
+                (tap.checked && h.canHold && tap.date < on && (today == null || tap.date >= today))))) return@map h
+            if (tap.checked == h.checked) h
             else h.copy(
-                checked = target,
-                state = if (target) "done" else "due",
-                streak = if (target) h.streak + 1 else (h.streak - 1).coerceAtLeast(0),
+                checked = tap.checked,
+                checkedOn = if (tap.checked) tap.date else null,
+                state = if (tap.checked) "done" else "due",
+                streak = if (tap.checked) h.streak + 1 else (h.streak - 1).coerceAtLeast(0),
             )
         }
     }
@@ -375,7 +388,7 @@ data class WearSnapshot(
     fun resolveTarget(
         target: ViewTarget,
         pendingTasks: Set<String>,
-        pendingHabits: Map<String, Boolean>,
+        pendingHabits: Map<String, HabitTap>,
     ): ResolvedTarget = when (target.kind) {
         ViewTarget.KIND_HABITS -> {
             val h = effectiveHabits(pendingHabits)
@@ -439,6 +452,9 @@ data class WearSnapshot(
         const val PENDING_TTL_MS = 30 * 60_000L
         private val DATE = Regex("""\d{4}-\d\d-\d\d""")
 
+        private fun date(value: String): String? =
+            value.takeIf { DATE.matches(it) && runCatching { LocalDate.parse(it) }.isSuccess }
+
         fun parse(json: String?): WearSnapshot? {
             if (json.isNullOrBlank()) return null
             val o = try { JSONObject(json) } catch (e: Exception) { return null }
@@ -456,17 +472,23 @@ data class WearSnapshot(
             val upcomingTasks = if (!locked && upcomingObj != null) parseRows(upcomingObj.optJSONArray("rows") ?: upcomingObj.optJSONArray("tasks")) else emptyList()
             val upcomingCount = upcomingObj?.optInt("count", upcomingTasks.size)?.coerceAtLeast(0) ?: upcomingTasks.size
 
+            val today = date(o.optString("today"))
             val habits = ArrayList<HabitRow>()
             val rawHabits = o.optJSONArray("habits")
             if (!locked && rawHabits != null) {
                 for (i in 0 until rawHabits.length()) {
                     val h = rawHabits.optJSONObject(i) ?: continue
                     val id = h.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                    val checked = h.optBoolean("checked", false)
+                    val end = date(h.optString("cycleEnd"))?.takeIf { today != null && it >= today && !h.has("goal") }
                     habits += HabitRow(
                         id = id,
                         title = text(h, "title", 200),
-                        checked = h.optBoolean("checked", false),
-                        state = text(h, "state", 16),
+                        checked = checked,
+                        cycleEnd = end,
+                        checkedOn = date(h.optString("checkedOn"))?.takeIf { checked && end != null && today != null && it <= today },
+                        canHold = end != null && h.optInt("kept", 0) + 1 >= h.optInt("target", 1),
+                        state = if (checked && end != null && h.optBoolean("checkedTiny")) "tiny" else text(h, "state", 16),
                         streak = h.optInt("streak", 0).coerceAtLeast(0),
                         goal = h.optDouble("goal").takeIf { it.isFinite() && it > 0 },
                     )
@@ -559,7 +581,7 @@ data class WearSnapshot(
             return WearSnapshot(
                 updatedAt = o.optLong("updatedAt", 0L),
                 locked = locked,
-                today = text(o, "today", 10)?.takeIf { DATE.matches(it) },
+                today = today,
                 count = o.optInt("count", tasks.size).coerceAtLeast(0),
                 overdue = o.optInt("overdue", tasks.count { it.overdue }).coerceAtLeast(0),
                 canComplete = !locked && "complete" in actionSet,

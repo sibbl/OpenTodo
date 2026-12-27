@@ -162,13 +162,13 @@ object WearStore {
         refreshSurfaces(context)
     }
 
-    fun pendingHabits(context: Context, now: Long = System.currentTimeMillis()): Map<String, Boolean> =
-        loadPendingHabits(prefs(context), now).mapValues { it.value.first }
+    fun pendingHabits(context: Context, now: Long = System.currentTimeMillis()): Map<String, WearSnapshot.HabitTap> =
+        loadPendingHabits(prefs(context), now)
 
-    fun markHabitToggled(context: Context, habitId: String, targetChecked: Boolean, now: Long = System.currentTimeMillis()) {
+    fun markHabitToggled(context: Context, habitId: String, targetChecked: Boolean, date: String, now: Long = System.currentTimeMillis()) {
         val sp = prefs(context)
         val map = loadPendingHabits(sp, now).toMutableMap()
-        map[habitId] = targetChecked to now
+        map[habitId] = WearSnapshot.HabitTap(targetChecked, date, now)
         sp.edit().putString(KEY_PENDING_HABITS, encodePendingHabits(map)).apply()
         refreshSurfaces(context)
     }
@@ -336,30 +336,30 @@ object WearStore {
         return edits.filterValues { (_, at) -> published.updatedAt <= at }
     }
 
-    private fun loadPendingHabits(sp: SharedPreferences, now: Long): Map<String, Pair<Boolean, Long>> {
+    private fun loadPendingHabits(sp: SharedPreferences, now: Long): Map<String, WearSnapshot.HabitTap> {
         val raw = sp.getString(KEY_PENDING_HABITS, null) ?: return emptyMap()
         val o = try { JSONObject(raw) } catch (e: Exception) { return emptyMap() }
-        val out = LinkedHashMap<String, Pair<Boolean, Long>>()
+        val out = LinkedHashMap<String, WearSnapshot.HabitTap>()
         for (k in o.keys()) {
             val item = o.optJSONObject(k) ?: continue
             val at = item.optLong("at", 0L)
             if (at > 0L && now - at in 0 until WearSnapshot.PENDING_TTL_MS) {
-                out[k] = item.optBoolean("checked", false) to at
+                out[k] = WearSnapshot.HabitTap(item.optBoolean("checked", false), item.optString("date"), at)
             }
         }
         return out
     }
 
-    private fun encodePendingHabits(map: Map<String, Pair<Boolean, Long>>): String = JSONObject().apply {
-        map.forEach { (k, v) -> put(k, JSONObject().put("checked", v.first).put("at", v.second)) }
+    private fun encodePendingHabits(map: Map<String, WearSnapshot.HabitTap>): String = JSONObject().apply {
+        map.forEach { (k, v) -> put(k, JSONObject().put("checked", v.checked).put("date", v.date).put("at", v.at)) }
     }.toString()
 
-    private fun prunePendingHabits(pending: Map<String, Pair<Boolean, Long>>, published: WearSnapshot?): Map<String, Pair<Boolean, Long>> {
+    private fun prunePendingHabits(pending: Map<String, WearSnapshot.HabitTap>, published: WearSnapshot?): Map<String, WearSnapshot.HabitTap> {
         if (published == null) return emptyMap()
         val byId = published.habits.associateBy { it.id }
         return pending.filter { (id, v) ->
             val h = byId[id] ?: return@filter false
-            h.checked != v.first
+            (published.today != null && v.date > published.today) || h.checked != v.checked
         }
     }
 }

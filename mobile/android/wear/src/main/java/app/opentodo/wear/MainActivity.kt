@@ -310,7 +310,15 @@ private fun WearExpressiveApp(
     val todayCount = remember(snapshot, checkedTasks, dismissedTasks, reopenedTasks) {
         snapshot?.displayCount(snapshot.count, snapshot.tasks, todayKey, checkedTasks, dismissedTasks, reopenedTasks) ?: 0
     }
-    val habits = remember(snapshot, pendingHabits) { snapshot?.effectiveHabits(pendingHabits).orEmpty() }
+    var habitDay by remember(snapshot) { mutableStateOf(snapshot?.logicalToday()) }
+    LaunchedEffect(snapshot) {
+        if (snapshot == null || snapshot.habits.isEmpty()) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
+            habitDay = snapshot.logicalToday()
+        }
+    }
+    val habits = remember(snapshot, pendingHabits, habitDay) { snapshot?.effectiveHabits(pendingHabits).orEmpty() }
     val inboxTasks = remember(snapshot, checkedTasks, dismissedTasks, reopenedTasks, pendingEdits) {
         snapshot?.displayTasks(snapshot.inboxTasks, inboxKey, checkedTasks, dismissedTasks, reopenedTasks, pendingEdits).orEmpty()
     }
@@ -793,7 +801,7 @@ private fun HabitsScreen(
                     transformation = SurfaceTransformation(spec),
                     onToggle = {
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                        WatchMessenger.sendHabitToggle(context, habit.id, !habit.checked)
+                        WatchMessenger.sendHabitToggle(context, habit.id)
                     },
                 )
             }

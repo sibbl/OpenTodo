@@ -610,6 +610,9 @@ data class ShellWidgetHabit(
     val id: String,
     val title: String? = null,
     val checked: Boolean,
+    val cycleEnd: String? = null,
+    val checkedOn: String? = null,
+    val checkedTiny: Boolean? = null,
     val state: ShellWidgetHabitState? = null,
     val streak: Long,
     val best: Long? = null,
@@ -628,6 +631,9 @@ data class ShellWidgetHabit(
         put("id", id)
         title?.let { put("title", it) }
         put("checked", checked)
+        cycleEnd?.let { put("cycleEnd", it) }
+        checkedOn?.let { put("checkedOn", it) }
+        checkedTiny?.let { put("checkedTiny", it) }
         state?.let { put("state", it.wire) }
         put("streak", streak)
         best?.let { put("best", it) }
@@ -649,6 +655,9 @@ data class ShellWidgetHabit(
             id = ContractJson.str(ContractJson.need(o, "id", "ShellWidgetHabit.id"), "ShellWidgetHabit.id", 0, 200),
             title = o.opt("title")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.str(it, "ShellWidgetHabit.title", 0, Int.MAX_VALUE) },
             checked = ContractJson.bool(ContractJson.need(o, "checked", "ShellWidgetHabit.checked"), "ShellWidgetHabit.checked"),
+            cycleEnd = o.opt("cycleEnd")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.str(it, "ShellWidgetHabit.cycleEnd", 0, 10) },
+            checkedOn = o.opt("checkedOn")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.str(it, "ShellWidgetHabit.checkedOn", 0, 10) },
+            checkedTiny = o.opt("checkedTiny")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.bool(it, "ShellWidgetHabit.checkedTiny") },
             state = o.opt("state")?.takeIf { it != JSONObject.NULL }?.let { ShellWidgetHabitState.fromWire(ContractJson.str(it, "ShellWidgetHabit.state")) },
             streak = ContractJson.long(ContractJson.need(o, "streak", "ShellWidgetHabit.streak"), "ShellWidgetHabit.streak"),
             best = o.opt("best")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.long(it, "ShellWidgetHabit.best") },

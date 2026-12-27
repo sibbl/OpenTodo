@@ -645,6 +645,20 @@
         "checked": {
           "type": "boolean"
         },
+        "cycleEnd": {
+          "description": "Last logical day of the current multi-day cycle, inclusive.",
+          "type": "string",
+          "maxLength": 10
+        },
+        "checkedOn": {
+          "description": "Actual check-in date when a check holds through cycleEnd.",
+          "type": "string",
+          "maxLength": 10
+        },
+        "checkedTiny": {
+          "description": "The check on checkedOn was the tiny version, even outside the history grid.",
+          "type": "boolean"
+        },
         "state": {
           "$ref": "#/$defs/ShellWidgetHabitState"
         },

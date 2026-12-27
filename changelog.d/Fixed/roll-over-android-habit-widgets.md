@@ -1,0 +1,1 @@
+- **Android habit widgets reset at the start of each cycle.** Daily checks clear when your day starts, even offline. Weekly and monthly checks stay until the next week or month.

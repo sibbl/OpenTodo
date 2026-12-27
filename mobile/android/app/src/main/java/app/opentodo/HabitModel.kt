@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /**
  * What the Habit widget shows (android-habit-widget D1), built from the web app's last
- * publication only: each active habit's today state, streak, optional target/amount progress,
+ * publication only: each active habit's current state, streak, optional target/amount progress,
  * and 28-day history. Locked: id, checked and streak only (no title, unit or days). Pure for tests.
  */
 data class HabitModel(
@@ -37,13 +37,18 @@ data class HabitModel(
         val kept: Int? = null,
         val color: String? = null,
         val days: List<Day> = emptyList(),
+        val asOf: LocalDate? = null,
+        val cycleEnd: LocalDate? = null,
+        val checkedOn: LocalDate? = null,
     ) {
         val isAmount: Boolean get() = goal != null && goal > 0.0
-        val isTiny: Boolean get() = state == "tiny" || days.lastOrNull()?.state == "tiny"
+        val isTiny: Boolean get() = checked && (state == "tiny" || (if (checkedOn == null) days.lastOrNull()
+            else days.lastOrNull { it.day == checkedOn.toString() })?.state == "tiny")
+        fun actionDate(today: LocalDate): String = (checkedOn ?: today).toString()
     }
 
     fun logicalToday(now: LocalDateTime = LocalDateTime.now()): LocalDate =
-        WidgetModel.logicalToday(dayStart, today, now)
+        WidgetModel.logicalToday(dayStart ?: 0, today, now)
 
     fun habit(id: String?): Habit? = if (id == null) null else habits.firstOrNull { it.id == id }
 
@@ -59,6 +64,7 @@ data class HabitModel(
             val o = try { JSONObject(json) } catch (e: Exception) { return null }
             val list = o.optJSONArray("habits") ?: return null
             val locked = o.optBoolean("locked", false)
+            val today = date(o.optString("today"))
             val actions = o.optJSONArray("actions")
             val canCheck = !locked && actions != null && (0 until actions.length()).any { actions.optString(it) == "habit-check" }
             val habits = ArrayList<Habit>()
@@ -80,11 +86,24 @@ data class HabitModel(
                 val step = if (goal != null && h.has("step")) h.optDouble("step", 1.0).takeIf { it > 0.0 } else null
                 val target = if (!locked && h.has("target")) h.optInt("target", 0).takeIf { it > 0 } else null
                 val kept = if (target != null && h.has("kept")) h.optInt("kept", 0).coerceAtLeast(0) else null
+                val asOf = today ?: days.lastOrNull()?.let { date(it.day) }
+                val checked = h.optBoolean("checked", false)
+                val cycleEnd = if (locked || goal != null || asOf == null) null
+                    else date(h.optString("cycleEnd"))?.takeIf { it >= asOf }
+                val checkedOn = if (!checked || cycleEnd == null || asOf == null) null
+                    else date(h.optString("checkedOn"))?.takeIf { it <= asOf }
                 habits += Habit(
                     id = id,
                     title = if (locked) null else text(h, "title", 200),
-                    checked = h.optBoolean("checked", false),
-                    state = if (locked) null else text(h, "state", 16),
+                    checked = checked,
+                    asOf = asOf,
+                    cycleEnd = cycleEnd,
+                    checkedOn = checkedOn,
+                    state = when {
+                        locked -> null
+                        checkedOn != null && h.optBoolean("checkedTiny") -> "tiny"
+                        else -> text(h, "state", 16)
+                    },
                     streak = h.optInt("streak", 0).coerceAtLeast(0),
                     best = if (!locked && h.has("best")) h.optInt("best", 0).coerceAtLeast(0) else null,
                     amount = amount,
@@ -104,11 +123,14 @@ data class HabitModel(
                 updatedAt = o.optLong("updatedAt", 0),
                 locked = locked,
                 canCheck = canCheck,
-                today = text(o, "today", 10)?.takeIf { DATE.matches(it) },
+                today = today?.toString(),
                 dayStart = if (o.has("dayStart")) o.optInt("dayStart", -1).takeIf { it in 0 until 24 * 60 } else null,
                 habits = habits,
             )
         }
+
+        private fun date(value: String): LocalDate? =
+            if (DATE.matches(value)) runCatching { LocalDate.parse(value) }.getOrNull() else null
 
         private fun text(o: JSONObject, key: String, max: Int): String? =
             if (o.isNull(key)) null else o.optString(key).take(max).ifEmpty { null }
@@ -171,7 +193,8 @@ object HabitPending {
             val id = k.substring(0, sep)
             val date = k.substring(sep + 1)
             val h = byId[id] ?: return@filter false
-            if (pubToday != null && date != pubToday) return@filter false
+            if (pubToday != null && date > pubToday) return@filter true
+            if (pubToday != null && date < pubToday && date != h.checkedOn?.toString()) return@filter false
             if (h.isAmount) {
                 if (entry.op == OP_UNCHECK) h.checked || (h.amount ?: 0.0) > 0.0
                 else if (entry.amount != null) (h.amount ?: 0.0) != entry.amount
@@ -196,95 +219,86 @@ object HabitPending {
     /** What the next tiny-habit button tap on [effective] should ask for: uncheck if already tiny, else log tiny. */
     fun nextTinyOp(effective: HabitModel.Habit): String = if (effective.isTiny) OP_UNCHECK else OP_TINY
 
-    /**
-     * Effective habit state at [today] combining [published] with logical day rollover and any
-     * active optimistic toggle in [pending].
-     */
+    /** Apply unconfirmed changes on the day they were made, before advancing the display. */
     fun apply(published: HabitModel.Habit, today: LocalDate, pending: Map<String, Entry>, now: Long): HabitModel.Habit {
-        val todayIso = today.toString()
-        val rolled = rollForward(published, today)
-        val entry = active(pending, now)[key(rolled.id, todayIso)] ?: return rolled
-        return if (rolled.isAmount) {
-            val goal = rolled.goal ?: 1.0
-            val cur = rolled.amount ?: 0.0
-            if (entry.op == OP_CHECK) {
-                val next = entry.amount ?: return rolled
-                val done = next >= goal
-                val gained = cur <= 0.0 && next > 0.0
-                rolled.copy(
-                    checked = done,
-                    state = if (done) "kept" else "due",
-                    amount = next,
-                    streak = if (gained) rolled.streak + 1 else rolled.streak,
-                    days = replaceToday(rolled.days, todayIso, if (done) "done" else "partial"),
-                )
-            } else {
-                val had = rolled.checked || cur > 0.0
-                rolled.copy(
-                    checked = false,
-                    state = "due",
-                    amount = 0.0,
-                    streak = if (had) (rolled.streak - 1).coerceAtLeast(0) else rolled.streak,
-                    days = replaceToday(rolled.days, todayIso, "pending"),
-                )
+        val live = active(pending, now)
+        var row = published
+        if (live.isNotEmpty()) {
+            // An Undo or tiny upgrade can refer to a carried check. A tap just before day
+            // start also belongs on yesterday, even while the worker is still saving it.
+            val original = row.checkedOn ?: row.asOf
+            if (original != null && original < today) {
+                live[key(row.id, original.toString())]?.let { row = applyEntry(row, original, it) }
             }
-        } else {
-            when (entry.op) {
-                OP_TINY -> {
-                    val gained = !rolled.checked
-                    rolled.copy(
-                        checked = true,
-                        state = "tiny",
-                        streak = if (gained) rolled.streak + 1 else rolled.streak,
-                        kept = rolled.kept?.let { if (gained) it + 1 else it },
-                        days = replaceToday(rolled.days, todayIso, "tiny"),
-                    )
-                }
-                OP_CHECK -> {
-                    val gained = !rolled.checked
-                    rolled.copy(
-                        checked = true,
-                        state = "kept",
-                        streak = if (gained) rolled.streak + 1 else rolled.streak,
-                        kept = rolled.kept?.let { if (gained) it + 1 else it },
-                        days = replaceToday(rolled.days, todayIso, "done"),
-                    )
-                }
-                else -> {
-                    val lost = rolled.checked
-                    rolled.copy(
-                        checked = false,
-                        state = "due",
-                        streak = if (lost) (rolled.streak - 1).coerceAtLeast(0) else rolled.streak,
-                        kept = rolled.kept?.let { if (lost) (it - 1).coerceAtLeast(0) else it },
-                        days = replaceToday(rolled.days, todayIso, "pending"),
-                    )
-                }
+            val yesterday = today.minusDays(1)
+            if (original != null && original < yesterday) {
+                live[key(row.id, yesterday.toString())]?.let { row = applyEntry(rollForward(row, yesterday), yesterday, it) }
             }
         }
+        val rolled = rollForward(row, today)
+        val entry = live[key(rolled.id, today.toString())] ?: return rolled
+        return applyEntry(rolled, today, entry)
     }
 
-    /** When the logical day has moved past the last published day, reset today's state to unchecked and slide the 28-day window. */
-    private fun rollForward(habit: HabitModel.Habit, today: LocalDate): HabitModel.Habit {
-        val lastStr = habit.days.lastOrNull()?.day ?: return habit
-        val last = try { LocalDate.parse(lastStr) } catch (e: Exception) { return habit }
-        val diff = ChronoUnit.DAYS.between(last, today).toInt()
-        if (diff <= 0) return habit
-        val extra = (1..diff.coerceAtMost(HabitModel.MAX_DAYS)).map { offset ->
-            val d = today.minusDays((diff.coerceAtMost(HabitModel.MAX_DAYS) - offset).toLong())
-            HabitModel.Day(d.toString(), if (d == today) "pending" else "blank")
+    private fun applyEntry(row: HabitModel.Habit, date: LocalDate, entry: Entry): HabitModel.Habit {
+        val amount = if (!row.isAmount) null else if (entry.op == OP_UNCHECK) 0.0 else entry.amount ?: return row
+        val checked = if (amount != null) amount >= row.goal!! else entry.op != OP_UNCHECK
+        val tiny = entry.op == OP_TINY
+        val had = row.checked || (row.amount ?: 0.0) > 0.0
+        val has = checked || (amount ?: 0.0) > 0.0
+        val delta = when {
+            had == has -> 0
+            has -> 1
+            else -> -1
         }
-        return habit.copy(
-            checked = false,
-            state = "due",
-            amount = if (habit.isAmount) 0.0 else habit.amount,
-            days = (habit.days + extra).takeLast(HabitModel.MAX_DAYS),
+        val kept = row.kept?.let { (it + delta).coerceAtLeast(0) }
+        val holds = checked && row.cycleEnd != null && (row.target == null || (kept ?: 0) >= row.target)
+        val mark = when {
+            tiny -> "tiny"
+            checked -> "done"
+            has -> "partial"
+            else -> "pending"
+        }
+        return row.copy(
+            checked = checked,
+            checkedOn = if (holds) date else null,
+            state = if (tiny) "tiny" else if (checked) "kept" else "due",
+            amount = amount,
+            streak = (row.streak + delta).coerceAtLeast(0),
+            kept = kept,
+            days = row.days.map { if (it.day == date.toString()) it.copy(state = mark) else it },
         )
     }
 
-    private fun replaceToday(days: List<HabitModel.Day>, todayIso: String, state: String): List<HabitModel.Day> {
-        if (days.isEmpty()) return days
-        val last = days.last()
-        return if (last.day == todayIso) days.dropLast(1) + HabitModel.Day(todayIso, state) else days
+    /** The engine decides which checks last beyond one day. Never copy a mark onto a new date. */
+    private fun rollForward(habit: HabitModel.Habit, today: LocalDate): HabitModel.Habit {
+        val last = habit.asOf ?: return habit
+        if (last == today) return habit
+        // Travelling west can move the date back without leaving the cycle.
+        val beforeEnd = habit.cycleEnd != null && today <= habit.cycleEnd
+        val held = beforeEnd && habit.checkedOn != null && habit.checkedOn <= today
+        val inCycle = held || (beforeEnd && today >= last)
+        val gap = ChronoUnit.DAYS.between(last, today).coerceIn(0, HabitModel.MAX_DAYS.toLong()).toInt()
+        val days = if (today < last) habit.days.filter { it.day <= today.toString() } else {
+            val extra = List(gap) { i ->
+                val d = today.minusDays((gap - 1 - i).toLong())
+                HabitModel.Day(d.toString(), if (d == today) "pending" else "blank")
+            }
+            (habit.days + extra).takeLast(HabitModel.MAX_DAYS)
+        }
+        return habit.copy(
+            asOf = today,
+            checked = held,
+            checkedOn = if (held) habit.checkedOn else null,
+            cycleEnd = if (inCycle) habit.cycleEnd else null,
+            state = when {
+                !held -> "due"
+                habit.isTiny -> "tiny"
+                else -> habit.state
+            },
+            amount = if (habit.isAmount) 0.0 else null,
+            kept = if (inCycle) habit.kept else habit.kept?.let { 0 },
+            days = days,
+        )
     }
 }

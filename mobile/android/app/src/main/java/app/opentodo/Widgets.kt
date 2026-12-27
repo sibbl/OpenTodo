@@ -112,16 +112,18 @@ object WidgetStore {
         val quickAdd = m.getAppWidgetIds(ComponentName(context, QuickAddWidget::class.java))
         if (quickAdd.isNotEmpty()) QuickAddWidget.draw(context, m, quickAdd)
         val habit = m.getAppWidgetIds(ComponentName(context, HabitWidget::class.java))
-        if (habit.isNotEmpty()) HabitWidget.draw(context, m, habit)
+        if (habit.isNotEmpty()) HabitWidget.draw(context, m, habit, scheduleDay = false)
         val habitsList = m.getAppWidgetIds(ComponentName(context, HabitsListWidget::class.java))
-        if (habitsList.isNotEmpty()) HabitsListWidget.draw(context, m, habitsList)
+        if (habitsList.isNotEmpty()) HabitsListWidget.draw(context, m, habitsList, scheduleDay = false)
         // Day headings, the calendar's ring, habit check-in state and the rows' deadline countdowns move at the start of the
         // app's next day (D7, widget-rows-like-app D2, android-habit-widget D4).
-        if (ids.isNotEmpty() || upcoming.isNotEmpty() || inbox.isNotEmpty() || project.isNotEmpty() || calendar.isNotEmpty() || view.isNotEmpty() || habit.isNotEmpty() || habitsList.isNotEmpty()) CalendarWidget.scheduleNextDay(context)
+        if (ids.isNotEmpty() || upcoming.isNotEmpty() || inbox.isNotEmpty() || project.isNotEmpty() || calendar.isNotEmpty() || view.isNotEmpty() || habit.isNotEmpty() || habitsList.isNotEmpty()) {
+            CalendarWidget.scheduleNextDay(context, withHabits = habit.isNotEmpty() || habitsList.isNotEmpty())
+        }
     }
 
     /**
-     * Habit widget toggle (android-habit-widget D3): optimistically flips today's check-in state
+     * Habit widget toggle (android-habit-widget D3): optimistically flips the displayed check-in
      * and queues the action for the web app in a background run. Never writes ops here.
      */
     fun toggleHabit(context: Context, habitId: String, allowUpgradeFromTiny: Boolean = false) {
@@ -131,25 +133,25 @@ object WidgetStore {
         if (!model.canCheck || model.locked) return
         val now = System.currentTimeMillis()
         val today = model.logicalToday()
-        val todayIso = today.toString()
         val pending = HabitPending.parse(prefs.habitPending)
         val effective = HabitPending.apply(habit, today, pending, now)
+        val date = effective.actionDate(today)
         val op = HabitPending.nextOp(effective, allowUpgradeFromTiny)
         val amount = if (habit.isAmount && op == HabitPending.OP_CHECK) {
             // Wait for the next published target before another increment. After rollover the first step is the target.
             if (effective.amount != habit.amount && effective.amount != 0.0) return
             if (effective.amount == 0.0) habit.step ?: return else habit.nextAmount ?: return
         } else null
-        prefs.habitPending = HabitPending.toJson(HabitPending.record(pending, habitId, todayIso, op, habit.isAmount, now, amount))
-        val wire = HabitPending.wireEntry(habitId, todayIso, op)
+        prefs.habitPending = HabitPending.toJson(HabitPending.record(pending, habitId, date, op, habit.isAmount, now, amount))
+        val wire = HabitPending.wireEntry(habitId, date, op)
         val entry = if (amount != null) "$wire~$amount" else wire
         HiddenRun.enqueueHabit(context, entry)
         redraw(context)
     }
 
     /**
-     * Tiny-habit check-in button on a single-Habit widget: logs the tiny version for today
-     * (or unchecks if today is already logged as tiny) and queues it for the web app.
+     * Tiny-habit check-in button on a single-Habit widget: logs the tiny version for the displayed day
+     * (or unchecks an existing tiny check) and queues it for the web app.
      */
     fun toggleHabitTiny(context: Context, habitId: String) {
         val prefs = Prefs(context)
@@ -158,12 +160,12 @@ object WidgetStore {
         if (!model.canCheck || model.locked || habit.isAmount) return
         val now = System.currentTimeMillis()
         val today = model.logicalToday()
-        val todayIso = today.toString()
         val pending = HabitPending.parse(prefs.habitPending)
         val effective = HabitPending.apply(habit, today, pending, now)
+        val date = effective.actionDate(today)
         val op = HabitPending.nextTinyOp(effective)
-        prefs.habitPending = HabitPending.toJson(HabitPending.record(pending, habitId, todayIso, op, false, now))
-        HiddenRun.enqueueHabit(context, HabitPending.wireEntry(habitId, todayIso, op))
+        prefs.habitPending = HabitPending.toJson(HabitPending.record(pending, habitId, date, op, false, now))
+        HiddenRun.enqueueHabit(context, HabitPending.wireEntry(habitId, date, op))
         redraw(context)
     }
 

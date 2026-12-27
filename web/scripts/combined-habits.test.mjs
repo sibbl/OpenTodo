@@ -64,6 +64,33 @@ async function fixture(mode = 'visible', answered = true) {
   return { shell, messages, requests, withdrawals, indexedDB, publish: data => shell.publishWidget(JSON.stringify(data)) }
 }
 
+test('a stock server publishes the same weekly check through Sunday then opens a new week', async () => {
+  const { indexedDB, publish, messages } = await fixture()
+  await new Promise((resolve, reject) => {
+    const open = indexedDB.open('opentodo')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction('tasks', 'readwrite')
+      const tasks = tx.objectStore('tasks')
+      tasks.put({ id: 'b', title: 'Avoid', habit: true, habit_mode: 'avoid', recurrence: 'every day', due: { date: today } })
+      tasks.put({ id: 'a', title: 'Read', habit: true, recurrence: 'every week', due: { date: '2026-12-26' } })
+      tasks.put({ id: occurrenceId('a', today), series_id: 'a', occurrence_date: today, completed_at: Date.now() })
+      tx.oncomplete = () => { open.result.close(); resolve() }
+      tx.onabort = () => reject(tx.error)
+    }
+  })
+  for (const [date, weekStart, checked] of [['2026-12-20', 1, true], ['2026-12-20', 0, false], ['2026-12-21', 1, false]]) {
+    const count = messages.length
+    publish({ ...publication, today: date, calendar: { weekStart } })
+    for (let i = 0; i < 100 && messages.length === count; i++) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.deepEqual(messages[count].habits.map(h => h.id), ['a'])
+    const row = messages[count].habits[0]
+    assert.equal(row.checked, checked)
+    assert.equal(row.checkedOn, checked ? today : undefined)
+    if (checked) assert.equal(row.cycleEnd, '2026-12-20')
+  }
+})
+
 test('a later unlocked refresh still lets the worker load the dated action exactly once', async () => {
   const { shell, requests, publish, messages } = await fixture('widget')
   publish(publication)

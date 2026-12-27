@@ -83,6 +83,19 @@ class HabitsListWidgetTest {
                     count == "1/40"
                 }
                 waitUntil("checked row after restoring") { shows(true, "Walk 1") }
+                // A new day must update the header and the actual launcher rows together,
+                // without logging anything or fetching a replacement handover.
+                val today = java.time.LocalDate.now()
+                val yesterday = today.minusDays(1)
+                Prefs(context).widget = """{"updatedAt":2,"today":"$yesterday","dayStart":0,"count":0,"tasks":[],"actions":["habit-check"],
+                    "habits":[{"id":"h1","title":"Walk 1","checked":true},
+                    {"id":"h2","title":"Walk 2","checked":true,"checkedOn":"$yesterday","cycleEnd":"$today"}]}"""
+                home.onActivity { BootReceiver().onReceive(context, android.content.Intent(android.content.Intent.ACTION_TIMEZONE_CHANGED)) }
+                waitUntil("only the weekly row stays checked") {
+                    var count = ""
+                    home.onActivity { count = view.findViewById<TextView>(R.id.count)?.text.toString() }
+                    count == "1/2" && shows(false, "Walk 1") && shows(true, "Walk 2")
+                }
                 publish(3, false, locked = true)
                 waitUntil("no habit rows when locked") {
                     var empty = false

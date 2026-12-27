@@ -15,6 +15,8 @@ The OpenTodo app for Android opens your own OpenTodo server, like the [installed
 
 Install the matching phone and watch builds. The watch reads the phone’s snapshot and queues task and habit changes while disconnected. After reconnection the phone acknowledges each request once it is in its persistent background queue. Task edits, reopens, and habit changes need a server that serves the matching web app. The signed-in phone engine saves them locally, and ordinary sync sends them to the server. Task dates and times follow the watch’s date format and 12/24-hour preference.
 
+Daily habit checks clear when your day starts. A completed weekly or monthly habit stays checked until its next cycle. Tap a carried check to undo it on the day you made it.
+
 When adding or editing a task, tap **Time** to choose **Evening** or, with day parts enabled, **Morning** or **Afternoon**. For an exact hour and minute, choose a shortcut or **Custom time**. With no date selected, choosing a time sets **Today**. **No time** keeps the date. **No date** clears both. Use **Edit presets** to change the four shortcuts on this watch. This leaves scheduled tasks alone.
 
 The Wear-enabled builds use the Google Play services Wearable client under the [Android SDK licence](https://developer.android.com/studio/terms). The standard GitHub and F-Droid phone releases exclude it. Public distribution of the Wear-enabled binaries requires a project licensing decision.
@@ -259,9 +261,9 @@ Each list shows the same task details as the app, its circle in the colour of it
 
 The widgets list the tasks the app's own lists show: open subtasks you [kept](keep-open-subtasks.md) when completing their parent stay out, and so do tasks of archived or trashed projects. The View widget uses your workspace choices. The separate Inbox widget follows the workspace you are in.
 
-**Habit** tracks one habit. Pick it when you add the widget. Tap the check to record today, or tap again to undo it. For a daily amount, each step counts toward your goal. Offline checks sync when you reconnect and stay on the day you tapped.
+**Habit** tracks one habit. Pick it when you add the widget. Tap the check to record today. Tap again to undo the check on the day you made it. Daily checks and amounts reset when your day starts, even offline. A weekly or monthly check stays until the next week or month. For a goal like three days a week, the button resets each day until you reach three. Offline checks sync when you reconnect.
 
-**Habits** shows a scrolling list. Tap the circle beside a habit to check in, or tap the heading to open Habits. The count at the top shows how many you’ve checked today.
+**Habits** shows a scrolling list. Tap the circle beside a habit to check in, or tap the heading to open Habits. The count includes weekly and monthly checks until their next cycle starts.
 
 **Completed** shows how many tasks you completed today and a bar for each of the last 7 days (counted as in [Statistics](statistics.md), which a tap opens), and **Quick add** opens the app's quick add.
 
