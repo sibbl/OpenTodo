@@ -1,0 +1,1 @@
+- **Habit widget checks stay on the day you tapped.** A refresh can no longer replace a newer check, and overdue weekly habits record the day shown on the widget.

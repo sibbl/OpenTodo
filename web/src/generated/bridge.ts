@@ -71,6 +71,8 @@ export interface ShellNavigated {
   painted?: boolean
   /** A launch of the app opens this route (the device's start view, or any list under Last used): the frame keeps its cold-start picture and view only of such a screen. Absent while unknown. */
   launch?: boolean
+  /** Use the hosted task rows for custom swipe actions on this device. */
+  webSwipes?: boolean
   /** The route is a list the `list` view draws (native-lists-android D5): Inbox, Upcoming, a project in its List layout, a label. Absent: it is not. */
   list?: boolean
   /** The id of the tab bar's place whose screen this is (tab-bar-places D6), from `counts.bar`; absent: none is. */
@@ -389,6 +391,17 @@ export interface ShellListRef {
   route: string
 }
 
+/** A configured widget or launcher shortcut's relative quick-add address, including its stored workspace, project and label IDs. */
+export interface ShellQuickAddPresetRequest {
+  path: string
+}
+
+/** The editable quick-add line after switching to the requested workspace. Preparing a draft never saves a task. */
+export interface ShellQuickAddPresetDraft {
+  status: ShellIntentStatus
+  text: string
+}
+
 /** A part of a quick-add line, by character offsets (UTF-16, as the field counts them). */
 export interface ShellQuickAddRange {
   start: number
@@ -633,7 +646,7 @@ export type ShellReminderWithdrawals = ShellReminderWithdrawal[]
 // shell: The bridge object and its answers (native-shells "The bridge is optional and versioned").
 
 /** A capability a shell lists in `capabilities`; a method of a capability the shell does not list is never called. */
-export type ShellCapability = "reminders" | "share" | "widgets" | "biometric" | "links" | "obsidian-links" | "system-bars" | "microphone" | "geofences" | "files" | "haptics" | "completion-sound" | "alarm-settings" | "urgent-alarms" | "background" | "pull-refresh" | "first-paint" | "push" | "app-links" | "scroll-top" | "focus" | "quick-add-notification" | "badge" | "surfaces" | "frame" | "root-back" | "app-lock" | "withdraw-reminders" | "list-reorder" | "list-move" | "row-details" | "capture" | "battery-settings"
+export type ShellCapability = "reminders" | "share" | "widgets" | "biometric" | "links" | "obsidian-links" | "system-bars" | "microphone" | "geofences" | "files" | "haptics" | "completion-sound" | "alarm-settings" | "urgent-alarms" | "background" | "pull-refresh" | "first-paint" | "push" | "app-links" | "scroll-top" | "focus" | "quick-add-notification" | "badge" | "surfaces" | "frame" | "root-back" | "app-lock" | "withdraw-reminders" | "list-reorder" | "list-move" | "row-details" | "capture" | "battery-settings" | "wear-action"
 
 /** The answer of `scheduleReminders`: whether the shell may show notifications. */
 export type ShellPermission = "granted" | "denied" | "exact-denied"
@@ -731,9 +744,12 @@ export interface ShellWidgetTodayRow {
   date?: string
   due?: string
   project?: string
+  workspaceId?: string
   priority: number
   overdue: boolean
   deadline?: string
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   subtasks?: ShellWidgetSubtasks
 }
 
@@ -745,8 +761,11 @@ export interface ShellWidgetUpcomingRow {
   time?: string
   due?: string
   project?: string
+  workspaceId?: string
   priority: number
   deadline?: string
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   subtasks?: ShellWidgetSubtasks
   /** A projected date of a repeating task (Show repeating occurrences, series-occurrences D4; upcoming-widget-options D2): read-only, drawn without a completion circle, after the day's tasks and outside `count`. `id` is the series' task, `due` the projected date. */
   projected?: true
@@ -758,6 +777,8 @@ export interface ShellWidgetInboxRow {
   title?: string
   priority: number
   deadline?: string
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   subtasks?: ShellWidgetSubtasks
 }
 
@@ -770,6 +791,8 @@ export interface ShellWidgetProjectRow {
   time?: string
   priority: number
   deadline?: string
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   subtasks?: ShellWidgetSubtasks
 }
 
@@ -820,8 +843,39 @@ export interface ShellWidgetInbox {
 export interface ShellWidgetProject {
   id: string
   name?: string
+  workspaceId?: string
   count: number
   tasks: ShellWidgetProjectRow[]
+}
+
+/** One workspace for workspace-scoped widgets (android-view-widget D1). Locked: id only, no name. */
+export interface ShellWidgetWorkspace {
+  id: string
+  name?: string
+  default?: boolean
+  /** Excluded from All workspaces. Still available for an explicit selection. Omitted while locked. */
+  hidden?: true
+}
+
+/** One label for Quick add presets (android-quick-add-presets D1). Locked: id only, no name. */
+export interface ShellWidgetLabel {
+  id: string
+  name?: string
+  workspaceId?: string
+}
+
+/** One workspace's Inbox slice for workspace-scoped widgets (android-view-widget D1). Locked: workspaceId and count, no rows. */
+export interface ShellWidgetWorkspaceInbox {
+  workspaceId: string
+  count: number
+  tasks: ShellWidgetInboxRow[]
+  todayCount?: number
+  /** Completions Statistics counts today in this workspace, omitted while locked. */
+  doneToday?: number
+  todayTasks?: ShellWidgetTodayRow[]
+  upcoming?: ShellWidgetUpcoming
+  /** Saved lists evaluated within this workspace, omitted while locked. */
+  views?: ShellWidgetProject[]
 }
 
 /** The app icon badge (ios-app-icon-badge D1): the count of each of the next 7 days for this device's Count setting; no counts clears the badge. */
@@ -829,8 +883,8 @@ export interface ShellWidgetBadge {
   counts: Record<string, number>
 }
 
-/** What a widget may ask of the web app (android-widget-list D3): `complete` opens `/?complete=<id>`; `complete-on` lets a tick name its occurrence, `<id>@<due>`. */
-export type ShellWidgetAction = "complete" | "complete-on"
+/** What a widget may ask of the web app (android-widget-list D3): `complete` opens `/?complete=<id>`; `complete-on` lets a tick name its occurrence, `<id>@<due>`; `habit-check` opens `/?habit=<id>@<date>:check|uncheck`. */
+export type ShellWidgetAction = "complete" | "complete-on" | "habit-check"
 
 /** The argument of `publishWidget`: everything every widget and the badge draw, on every change. */
 export interface ShellWidgetData {
@@ -842,6 +896,8 @@ export interface ShellWidgetData {
   actions?: ShellWidgetAction[]
   /** The logical today, `YYYY-MM-DD`. */
   today?: string
+  /** The background engine accepts an absolute reminder snooze instant. */
+  snoozeUntil?: boolean
   /** The minutes after midnight the day starts. */
   dayStart?: number
   completed?: ShellWidgetCompleted
@@ -851,9 +907,55 @@ export interface ShellWidgetData {
   projects?: ShellWidgetProject[]
   /** The saved list views the Project widget may show instead of a project (widget-saved-view), in the sidebar's order, each in its own order; a tap opens /views/<id>. Absent from an older web app. */
   views?: ShellWidgetProject[]
+  workspaces?: ShellWidgetWorkspace[]
+  labels?: ShellWidgetLabel[]
+  workspaceInboxes?: ShellWidgetWorkspaceInbox[]
   /** The account shows deadlines as dates (deadline-dates D1); absent when off. */
   deadlineDates?: true
   badge?: ShellWidgetBadge
+  habits?: ShellWidgetHabit[]
+  /** Offer Morning and Afternoon in the Wear task composer. */
+  wearDayParts?: boolean
+  /** The web app accepts explicit workspace and project identifiers on background quick add. */
+  wearQuickAddDestination?: boolean
+}
+
+/** One day's state in the Habit widget's history grid (android-habit-widget D1). */
+export type ShellWidgetHabitDayState = "blank" | "done" | "tiny" | "partial" | "skipped" | "missed" | "rest" | "pending" | "upcoming"
+
+/** One day cell of a Habit widget's 28-day history. */
+export interface ShellWidgetHabitDay {
+  day: string
+  state: ShellWidgetHabitDayState
+}
+
+/** Where a habit's current occurrence stands today. */
+export type ShellWidgetHabitState = "kept" | "due" | "later"
+
+/** One habit for the Habit widget (android-habit-widget D1). Locked: id, checked and streak only, no title, unit or days. */
+export interface ShellWidgetHabit {
+  id: string
+  title?: string
+  checked: boolean
+  /** Last logical day of the current multi-day cycle, inclusive. */
+  cycleEnd?: string
+  /** Actual check-in date when a check holds through cycleEnd. */
+  checkedOn?: string
+  /** The check on checkedOn was the tiny version, even outside the history grid. */
+  checkedTiny?: boolean
+  state?: ShellWidgetHabitState
+  streak: number
+  best?: number
+  amount?: number
+  goal?: number
+  nextAmount?: number
+  step?: number
+  unit?: string
+  target?: number
+  period?: string
+  kept?: number
+  color?: string
+  days?: ShellWidgetHabitDay[]
 }
 
 /** The payload definition of each bridge method that takes JSON. */
@@ -870,7 +972,7 @@ export interface BridgeMethods {
 }
 
 /** The version of this contract (mobile/contract/VERSION), which a shell reports as `schema`. */
-export const CONTRACT_VERSION = 3
+export const CONTRACT_VERSION = 4
 
 /** The views of the version 2 channel: the arguments of a query or subscription and the data of its answer and pushes. */
 export interface ChannelViews {
@@ -893,6 +995,7 @@ export interface ChannelIntents {
   "sync": { args: undefined; data: ShellIntentResult }
   "task": { args: ShellTaskIntent; data: ShellIntentResult }
   "undo": { args: ShellUndo; data: ShellIntentResult }
+  "quick-add-preset": { args: ShellQuickAddPresetRequest; data: ShellQuickAddPresetDraft }
   "quick-add": { args: ShellQuickAdd; data: ShellIntentResult }
   "shortcut": { args: ShellShortcut; data: ShellIntentResult }
 }
@@ -960,6 +1063,8 @@ export const SINCE = {
   ShellFoundTask: 1,
   ShellFound: 1,
   ShellListRef: 1,
+  ShellQuickAddPresetRequest: 4,
+  ShellQuickAddPresetDraft: 4,
   ShellQuickAddRange: 1,
   ShellQuickAddLine: 1,
   ShellQuickAddSpan: 1,
@@ -1019,7 +1124,14 @@ export const SINCE = {
   ShellWidgetCalendarItem: 2,
   ShellWidgetInbox: 0,
   ShellWidgetProject: 0,
+  ShellWidgetWorkspace: 4,
+  ShellWidgetLabel: 4,
+  ShellWidgetWorkspaceInbox: 4,
   ShellWidgetBadge: 0,
   ShellWidgetAction: 0,
   ShellWidgetData: 0,
+  ShellWidgetHabitDayState: 4,
+  ShellWidgetHabitDay: 4,
+  ShellWidgetHabitState: 4,
+  ShellWidgetHabit: 4,
 } as const

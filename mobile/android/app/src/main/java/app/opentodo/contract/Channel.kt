@@ -212,6 +212,7 @@ data class ShellNavigated(
     val step: ShellNavStep? = null,
     val painted: Boolean? = null,
     val launch: Boolean? = null,
+    val webSwipes: Boolean? = null,
     val list: Boolean? = null,
     val barItem: String? = null,
 ) {
@@ -223,6 +224,7 @@ data class ShellNavigated(
         step?.let { put("step", it.wire) }
         painted?.let { put("painted", it) }
         launch?.let { put("launch", it) }
+        webSwipes?.let { put("webSwipes", it) }
         list?.let { put("list", it) }
         barItem?.let { put("barItem", it) }
     }
@@ -237,6 +239,7 @@ data class ShellNavigated(
             step = o.opt("step")?.takeIf { it != JSONObject.NULL }?.let { ShellNavStep.fromWire(ContractJson.str(it, "ShellNavigated.step")) },
             painted = o.opt("painted")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.bool(it, "ShellNavigated.painted") },
             launch = o.opt("launch")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.bool(it, "ShellNavigated.launch") },
+            webSwipes = o.opt("webSwipes")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.bool(it, "ShellNavigated.webSwipes") },
             list = o.opt("list")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.bool(it, "ShellNavigated.list") },
             barItem = o.opt("barItem")?.takeIf { it != JSONObject.NULL }?.let { ContractJson.str(it, "ShellNavigated.barItem", 0, 200) },
         )
@@ -1224,6 +1227,45 @@ data class ShellListRef(
         )
 
         fun parse(json: String): ShellListRef = fromJson(ContractJson.obj(ContractJson.parse(json), "ShellListRef"))
+    }
+}
+
+/** A configured widget or launcher shortcut's relative quick-add address, including its stored workspace, project and label IDs. */
+data class ShellQuickAddPresetRequest(
+    val path: String,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("path", path)
+    }
+
+    companion object {
+        /** Reads [o], ignoring fields this build does not know; throws [ContractException] on a wrong one. */
+        fun fromJson(o: JSONObject): ShellQuickAddPresetRequest = ShellQuickAddPresetRequest(
+            path = ContractJson.str(ContractJson.need(o, "path", "ShellQuickAddPresetRequest.path"), "ShellQuickAddPresetRequest.path", 1, 16000),
+        )
+
+        fun parse(json: String): ShellQuickAddPresetRequest = fromJson(ContractJson.obj(ContractJson.parse(json), "ShellQuickAddPresetRequest"))
+    }
+}
+
+/** The editable quick-add line after switching to the requested workspace. Preparing a draft never saves a task. */
+data class ShellQuickAddPresetDraft(
+    val status: ShellIntentStatus,
+    val text: String,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("status", status.wire)
+        put("text", text)
+    }
+
+    companion object {
+        /** Reads [o], ignoring fields this build does not know; throws [ContractException] on a wrong one. */
+        fun fromJson(o: JSONObject): ShellQuickAddPresetDraft = ShellQuickAddPresetDraft(
+            status = ShellIntentStatus.parse(ContractJson.need(o, "status", "ShellQuickAddPresetDraft.status"), "ShellQuickAddPresetDraft.status"),
+            text = ContractJson.str(ContractJson.need(o, "text", "ShellQuickAddPresetDraft.text"), "ShellQuickAddPresetDraft.text", 0, 4000),
+        )
+
+        fun parse(json: String): ShellQuickAddPresetDraft = fromJson(ContractJson.obj(ContractJson.parse(json), "ShellQuickAddPresetDraft"))
     }
 }
 
