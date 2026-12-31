@@ -1,5 +1,6 @@
 // Every local mutation becomes field-level ops that are applied to IndexedDB
 // immediately (optimistic, offline-safe) and queued for the server.
+import Dexie from 'dexie'
 import { blocksLeftAtCompletion } from './timeBlocks'
 import { OP_DEFAULTS } from '../generated/opSchema'
 import { db, entityTables, getMeta, localEpoch, setMeta, tableOf, type EntityRow, type OutboxOp } from './db'
@@ -1426,7 +1427,10 @@ function takeRedirect(id: string): EditRedirect | null {
  */
 async function carried(task: Task, patch: Record<string, unknown>): Promise<Change[]> {
   if (!task.recurrence) return []
-  const { planCarry } = await import('./seriesPlan')
+  // The watch saves the edit and its receipt in one transaction. A dynamic
+  // import can return on a later turn, after IndexedDB would have committed.
+  const loading = import('./seriesPlan')
+  const { planCarry } = await (Dexie.currentTransaction ? Dexie.waitFor(loading) : loading)
   return planCarry(task, patch, await db.tasks.filter((tk) => tk.series_id === task.id).toArray())
 }
 

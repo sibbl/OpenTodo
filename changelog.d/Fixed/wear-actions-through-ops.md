@@ -1,1 +1,1 @@
-- Apply Wear OS task edits, reopens, and habit check-ins through the phone’s local operation log and send pending changes when the phone reconnects.
+- Apply Wear OS task edits, reopens, and habit check-ins through the phone’s local operation log and send pending changes when the phone reconnects. Changing the time of a recurring task now works even when the phone first loads the repeat rules.

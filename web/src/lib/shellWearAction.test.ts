@@ -173,6 +173,31 @@ it('keeps the selected calendar day and minute on delayed Wear captures', async 
   }
 })
 
+it('saves a repeating task time and its receipt together when the series rules load', async () => {
+  const date = logicalToday()
+  const id = await createTask({ title: 'Read', recurrence: 'every day', due: { date, time: '09:00' } })
+  await db.outbox.clear()
+  phone({ kind: 'edit', id, fields: ['due'], dueDate: date, dueTime: '20:15' })
+  // A cold browser finishes the dynamic import in a later event loop turn.
+  vi.doMock(import('./seriesPlan'), async (load) => {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    return load()
+  })
+  try {
+    expect(await applyPendingWearAction(() => false)).toEqual({ id: request, status: 'applied' })
+  } finally {
+    vi.doUnmock('./seriesPlan')
+  }
+  expect((await db.tasks.get(id))?.due).toEqual({ date, time: '20:15' })
+  expect((await db.outbox.toArray()).map(o => o.field)).toEqual(['due'])
+
+  await updateTask(id, { due: { date, time: '21:00' } })
+  const saved = await db.outbox.toArray()
+  expect(await applyPendingWearAction(() => false)).toEqual({ id: request, status: 'applied' })
+  expect((await db.tasks.get(id))?.due).toEqual({ date, time: '21:00' })
+  expect(await db.outbox.toArray()).toEqual(saved)
+})
+
 it('changes just the due time, ignores a replay and clears the time without clearing the day', async () => {
   const date = '2026-12-22'
   const id = await createTask({ title: 'Coffee', due: { date, time: '09:00' }, priority: 2 })
