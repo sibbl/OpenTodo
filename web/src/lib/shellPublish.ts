@@ -5,6 +5,7 @@
 // or as counts when the account is locked or the user signs out (the store empties).
 // Outside a shell nothing here runs.
 import { liveQuery, type Subscription } from 'dexie'
+import { dayPartOf, dayPartsOn } from './dayParts'
 import { badgeMode, onBadgeModeChange, shellBadge } from './appBadge'
 import { groupBy } from './collections'
 import { calendarTasks } from './calendar'
@@ -30,7 +31,6 @@ import { planSeries } from './plan'
 import { UPCOMING_PROJECTION_DAYS, upcomingProjections } from './projectionSwitches'
 import { othersTasksShown, todayEventsShown, upcomingStartsWithToday } from './userPrefs'
 import { reminderSoundOn } from './reminderSoundPref'
-import { dayPartsOn } from './dayParts'
 import { orderRank } from './viewOrder'
 import { heldAway, inQuietProject, type ProjectLink } from './reminderWatcher'
 import { nextFireAt } from './repeatReminder'
@@ -154,7 +154,9 @@ const NO_PROGRESS: ReadonlyMap<string, Progress> = new Map()
  */
 function widgetDetails(task: Task, progress: ReadonlyMap<string, Progress>): ShellWidgetDetails {
   const sub = progress.get(task.id)
+  const dayPart = dayPartOf(task)
   return {
+    ...(dayPart ? { dayPart } : {}),
     ...(task.deadline ? { deadline: task.deadline } : {}),
     ...(sub && sub.total > 0 ? { subtasks: { done: sub.done, total: sub.total } } : {}),
   }
@@ -197,7 +199,7 @@ export function shellWidget(tasks: readonly Task[], today: string, now: number, 
       overdue,
     }
   })
-  return { updatedAt: now, locked, count: list.length, overdue: rows.filter((r) => r.overdue).length, tasks: locked ? [] : rows, actions: ['complete', 'complete-on', 'tomorrow', 'habit-check'], snoozeUntil: true }
+  return { updatedAt: now, locked, wearQuickAddDestination: true, count: list.length, overdue: rows.filter((r) => r.overdue).length, tasks: locked ? [] : rows, actions: ['complete', 'complete-on', 'tomorrow', 'habit-check'], snoozeUntil: true }
 }
 
 /** A project as the widgets' rows name it: its name and, when the widget can draw it, its colour (iphone-widgets-glance D1). */
@@ -866,6 +868,7 @@ export async function publishToday(now = Date.now()): Promise<void> {
     // The logical day (Settings → Date and time, a day that starts after midnight), so the widgets' "today" is the app's.
     today,
     dayStart: currentDayStart(),
+    ...(!locked && dayPartsOn(prefs) ? { wearDayParts: true } : {}),
     completed: shellCompleted(tasks, projects, memberships, me, today, locked),
     upcoming: shellUpcoming(due, today, locked, me, projects, progress, upcomingOptions(tasks, due, projects, prefs, today)),
     calendar: shellCalendar(open, projects, today, locked, weekStart, dayView, widgetCompleted(tasks, projects)),

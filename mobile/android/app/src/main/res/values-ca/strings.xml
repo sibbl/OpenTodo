@@ -26,6 +26,7 @@
     <string name="error_untrusted">Aquest telèfon no confia en el certificat del servidor.</string>
     <string name="error_client_cert">El servidor demana un certificat de client i no se n’ha triat cap. Torna-ho a provar per triar-ne un.</string>
     <string name="channel_reminders">Recordatoris</string>
+    <string name="wear_action_failed">OpenTodo no ha pogut desar un canvi fet des del rellotge.</string>
     <string name="channel_urgent">Recordatoris urgents</string>
     <string name="channel_quiet">Recordatoris silenciosos</string>
     <string name="reminder_generic">Recordatori</string>

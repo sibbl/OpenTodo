@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db, setMeta } from '../lib/db'
 import { publishEncryption } from '../lib/e2ee'
-import { resetDeviceId } from '../lib/ops'
+import { createProject, resetDeviceId } from '../lib/ops'
 import { forgetShellData, type OpenTodoShell } from '../lib/shell'
 import { handleShellUrl, notificationAddsSaved, reminderActionsApplied } from '../lib/shellActions'
 import { startBackgroundRun } from '../lib/shellBackground'
@@ -69,6 +69,15 @@ describe('the switch through the bridge', () => {
 })
 
 describe('a reply in a background run', () => {
+  it('keeps the watch destination after clearing the address', async () => {
+    shellWith(['background'])
+    const project = await createProject({ name: 'Groceries' })
+    history.replaceState(null, '', `/?add=Milk&project=${project}`)
+    await handleShellUrl(() => false)
+    expect(location.search).toBe('')
+    expect(await live()).toMatchObject([{ title: 'Milk', project_id: project }])
+  })
+
   it('saves the line as a task read with quick-add syntax, in the Inbox', async () => {
     shellWith(['reminders', 'background'])
     const before = reminderActionsApplied()
@@ -95,6 +104,16 @@ describe('a reply in a background run', () => {
     expect(await applyNotificationAdd('Buy milk tomorrow at 10 remind me 30 minutes before')).not.toBeNull()
     expect((await live())[0]).toMatchObject({ title: 'Buy milk' })
     expect((await db.reminders.toArray()).map((r) => r.offset_minutes)).toEqual([-30])
+  })
+
+  it('saves a paired watch capture in the selected workspace Inbox', async () => {
+    shellWith(['reminders', 'background'])
+    const personal = { id: 'personal', name: 'Personal', color: '', icon: '', ownerId: 'me', role: 'owner' as const, default: true }
+    await db.workspaces.bulkPut([personal, { ...personal, id: 'work', name: 'Work', default: false }])
+    const search = '?add=Buy+milk&id=3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b&workspace=work'
+    await handleShellUrl(() => false, at(search), hist)
+    await handleShellUrl(() => false, at(search), hist)
+    expect(await live()).toMatchObject([{ title: 'Buy milk', workspace_id: 'work', project_id: null }])
   })
 
   it('goes to a typed project', async () => {

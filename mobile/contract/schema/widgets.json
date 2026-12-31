@@ -23,6 +23,11 @@
       "description": "A row of the Today widget. `project`: the project's name (none for the Inbox); `date`: an overdue task's due date (android-widget-list D4).",
       "type": "object",
       "properties": {
+        "dayPart": {
+          "x-since": 6,
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
+        },
         "id": {
           "type": "string",
           "maxLength": 200
@@ -73,6 +78,11 @@
       "description": "A row of the Upcoming widget; `date` is the day it is listed under.",
       "type": "object",
       "properties": {
+        "dayPart": {
+          "x-since": 6,
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
+        },
         "id": {
           "type": "string",
           "maxLength": 200
@@ -124,6 +134,11 @@
       "description": "A row of the Inbox widget.",
       "type": "object",
       "properties": {
+        "dayPart": {
+          "x-since": 6,
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
+        },
         "id": {
           "type": "string",
           "maxLength": 200
@@ -152,6 +167,11 @@
       "description": "A row of the Project widget. `project`: the task's project name, on a saved view's rows only (widget-view-project, #3586).",
       "type": "object",
       "properties": {
+        "dayPart": {
+          "x-since": 6,
+          "type": "string",
+          "description": "Explicit part of the day on an unlocked task."
+        },
         "id": {
           "type": "string",
           "maxLength": 200
@@ -731,6 +751,16 @@
             "$ref": "#/$defs/ShellWidgetWorkspace"
           },
           "maxItems": 50
+        },
+        "wearDayParts": {
+          "x-since": 6,
+          "type": "boolean",
+          "description": "Offer Morning and Afternoon in the Wear task composer."
+        },
+        "wearQuickAddDestination": {
+          "x-since": 6,
+          "type": "boolean",
+          "description": "The web app accepts explicit workspace and project identifiers on background quick add."
         },
         "habitHistory": {
           "x-since": 6,

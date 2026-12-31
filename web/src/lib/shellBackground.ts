@@ -5,8 +5,8 @@
 // one is not cut off. Loaded only in such a run (main.tsx).
 import { db } from './db'
 import { resettable } from './moduleState'
-import { backgroundDone, has } from './shell'
-import { notificationAddsSaved, reminderActionsApplied, reminderActionsFailed, shellUrlAction, stopShellActions, widgetHabitsStored } from './shellActions'
+import { has, shell, type ShellRunResult } from './shell'
+import { notificationAddsSaved, reminderActionsApplied, reminderActionsFailed, shellUrlAction, stopShellActions, wearActionSaved, widgetHabitsStored } from './shellActions'
 import { syncSnapshot } from './sync'
 
 /** The app gives up waiting after this long; the shell has its own, longer limit. */
@@ -46,6 +46,15 @@ export function backgroundSettled(s: BackgroundState): boolean {
   return true
 }
 
+/** Finish the background run with a receipt only when the shell needs one. */
+export function backgroundDone(result?: ShellRunResult): boolean {
+  const s = shell()
+  if (!s || !has('background') || !s.backgroundDone) return false
+  if (result && (result.added.length || result.habits?.length || result.syncPending || result.failed || result.wear)) s.backgroundDone(JSON.stringify(result))
+  else s.backgroundDone()
+  return true
+}
+
 let running = false
 resettable('shellBackground', () => { running = false })
 
@@ -58,17 +67,18 @@ export async function startBackgroundRun(opts: { now?: () => number; sleep?: (ms
   const started = now()
   const action = shellUrlAction(opts.search ?? location.search)
   // A quick-add notification's reply is saved in the run (android-quick-add-notification D4).
-  const wantsAction = action?.kind === 'reminder' || action?.kind === 'complete' || (action?.kind === 'add' && !!action.text.trim())
+  const wantsAction = action?.kind === 'reminder' || action?.kind === 'complete' || action?.kind === 'wear' || (action?.kind === 'add' && !!action.text.trim())
   // Each hidden page handles one address. Its action can finish before this chunk loads.
   // Captures from Siri are filed first, so the run also waits for their sync (apple-shortcuts D2).
   if (has('capture')) await Promise.race([import('./shellCaptures').then((m) => m.fileCaptures()).catch(() => undefined), sleep(BACKGROUND_CAPTURE_MS)])
+  const actionApplied = () => action?.kind === 'wear' ? !!wearActionSaved() : reminderActionsApplied() !== 0
   for (;;) {
     const snap = syncSnapshot()
     const outbox = await db.outbox.count().catch(() => 0)
     const settled = backgroundSettled({
       elapsed: now() - started,
       sync: { state: snap.state, lastSyncedAt: snap.lastSyncedAt },
-      actionPending: wantsAction && reminderActionsApplied() === 0 && reminderActionsFailed() === 0,
+      actionPending: wantsAction && !actionApplied() && reminderActionsFailed() === 0,
       outbox,
     })
     if (settled) break
@@ -82,13 +92,14 @@ export async function startBackgroundRun(opts: { now?: () => number; sleep?: (ms
   // A reply that is not in `added` comes back as a notification (android-quick-add-notification D4).
   // An action not applied by now (it failed, or is still waiting) is `failed`: the shell runs it
   // again, so one still waiting stops rather than write as well (#2183).
-  const failed = wantsAction && reminderActionsApplied() === 0
+  const failed = wantsAction && !actionApplied()
   if (failed) stopShellActions()
   const habits = widgetHabitsStored()
   // A local receipt ends the tap, even offline. The shell can retry just the sync.
-  const pending = (!action || habits.length > 0) && (await db.outbox.count().catch(() => 1)) > 0
+  const checked = habits.length > 0 || (action?.kind === 'wear' && wearActionSaved()?.status === 'applied')
+  const pending = (!action || checked) && (await db.outbox.count().catch(() => 1)) > 0
   // A late sync can restart the publishers' debounce just before the WebView closes.
-  if (habits.length) {
+  if (checked) {
     await import('./shellPublish').then(async (m) => {
       if (has('widgets')) await m.publishToday()
       // Replacing future alarms is independent of closing notifications already on screen.
@@ -97,6 +108,7 @@ export async function startBackgroundRun(opts: { now?: () => number; sleep?: (ms
   }
   backgroundDone({
     added: [...notificationAddsSaved()],
+    wear: wearActionSaved(),
     ...(habits.length ? { habits } : {}),
     ...(pending ? { syncPending: true } : {}),
     ...(failed ? { failed } : {}),

@@ -1,0 +1,1 @@
+- **Wear OS uses the current habit cycle.** A new day opens daily checks even without a phone connection. Undo clears the check you see on its original day.

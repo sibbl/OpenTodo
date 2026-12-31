@@ -50,6 +50,7 @@ enum class ShellCapability(val wire: String) {
     SEARCH("search"),
     BOARD_NATIVE("board-native"),
     FRAME_DRAWER("frame-drawer"),
+    WEAR_ACTION("wear-action"),
     ;
 
     companion object {

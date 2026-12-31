@@ -12,7 +12,7 @@ import type { ShellCapability, ShellCapture, ShellFocus, ShellGeofencePayload, S
 export type { ShellApplePushError, ShellApplePushRegistration, ShellApplePushState, ShellApplePushToken, ShellCapability, ShellCapture, ShellFocus, ShellGeofence, ShellGeofencePayload, ShellHaptic, ShellLocationPermission, ShellPermission, ShellPlace, ShellPushError, ShellPushState, ShellPushSubscription, ShellQuickAddRequest, ShellQuickAddState, ShellReminder, ShellReminderWithdrawal, ShellSystemBars, ShellWidgetData } from '../generated/bridge'
 
 /** What a widget row may carry besides its own fields: its deadline and subtask progress. */
-export type ShellWidgetDetails = Pick<import('../generated/bridge').ShellWidgetTodayRow, 'deadline' | 'subtasks'>
+export type ShellWidgetDetails = Pick<import('../generated/bridge').ShellWidgetTodayRow, 'deadline' | 'subtasks' | 'dayPart'>
 
 /** The bridge version this web app speaks. */
 export const BRIDGE_VERSION = 1
@@ -96,6 +96,8 @@ export interface OpenTodoShell {
    * JSON names what the run saved (android-quick-add-notification D4: `{"added": [taskIds]}`).
    */
   backgroundDone?(json?: string): void
+  /** The command assigned to this background run. */
+  wearAction?(): Promise<string | null>
   /**
    * pull-to-sync D4: the page showing handles a pull down itself, so a shell with its
    * own pull to refresh (`pull-refresh`) turns that off until another page loads.
@@ -376,22 +378,19 @@ export function allowUrgentAlarms(): boolean {
 }
 
 /** What a background run saved, handed over with `backgroundDone` (android-quick-add-notification D4). */
+export interface ShellWearResult {
+  id: string
+  status: 'applied' | 'rejected'
+}
+
 export interface ShellRunResult {
+  wear?: ShellWearResult
   added: string[]
   habits?: readonly import('./shellWidgetHabit').HabitUrlEntry[]
   /** The device still has operations to upload when this background run ends. */
   syncPending?: true
   /** The run's notification action was not stored (it failed or did not finish): the shell runs it again (#2183). */
   failed?: true
-}
-
-/** Tells a background run's shell the web app is done, with what it saved when anything; false outside such a run. */
-export function backgroundDone(result?: ShellRunResult): boolean {
-  const s = shell()
-  if (!s || !has('background') || !s.backgroundDone) return false
-  if (result?.added.length || result?.habits?.length || result?.syncPending || result?.failed) s.backgroundDone(JSON.stringify(result))
-  else s.backgroundDone()
-  return true
 }
 
 /** Opens a URL outside the web view when the shell can; false means the caller opens it itself. */

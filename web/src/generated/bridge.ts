@@ -944,7 +944,7 @@ export type ShellReminderWithdrawals = ShellReminderWithdrawal[]
 // shell: The bridge object and its answers (native-shells "The bridge is optional and versioned").
 
 /** A capability a shell lists in `capabilities`; a method of a capability the shell does not list is never called. */
-export type ShellCapability = "reminders" | "share" | "widgets" | "biometric" | "links" | "obsidian-links" | "system-bars" | "microphone" | "geofences" | "files" | "haptics" | "completion-sound" | "alarm-settings" | "urgent-alarms" | "background" | "pull-refresh" | "first-paint" | "push" | "app-links" | "scroll-top" | "focus" | "quick-add-notification" | "badge" | "surfaces" | "frame" | "root-back" | "app-lock" | "withdraw-reminders" | "list-reorder" | "list-move" | "list-select" | "row-details" | "capture" | "battery-settings" | "workspace-lists" | "add-tile" | "add-widget" | "apple-push" | "projects-native" | "day-picker" | "search" | "board-native" | "frame-drawer"
+export type ShellCapability = "reminders" | "share" | "widgets" | "biometric" | "links" | "obsidian-links" | "system-bars" | "microphone" | "geofences" | "files" | "haptics" | "completion-sound" | "alarm-settings" | "urgent-alarms" | "background" | "pull-refresh" | "first-paint" | "push" | "app-links" | "scroll-top" | "focus" | "quick-add-notification" | "badge" | "surfaces" | "frame" | "root-back" | "app-lock" | "withdraw-reminders" | "list-reorder" | "list-move" | "list-select" | "row-details" | "capture" | "battery-settings" | "workspace-lists" | "add-tile" | "add-widget" | "apple-push" | "projects-native" | "day-picker" | "search" | "board-native" | "frame-drawer" | "wear-action"
 
 /** The answer of `scheduleReminders`: whether the shell may show notifications. */
 export type ShellPermission = "granted" | "denied" | "exact-denied"
@@ -1046,6 +1046,8 @@ export interface ShellWidgetSubtasks {
 
 /** A row of the Today widget. `project`: the project's name (none for the Inbox); `date`: an overdue task's due date (android-widget-list D4). */
 export interface ShellWidgetTodayRow {
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   id: string
   title?: string
   time?: string
@@ -1062,6 +1064,8 @@ export interface ShellWidgetTodayRow {
 
 /** A row of the Upcoming widget; `date` is the day it is listed under. */
 export interface ShellWidgetUpcomingRow {
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   id: string
   title?: string
   date: string
@@ -1079,6 +1083,8 @@ export interface ShellWidgetUpcomingRow {
 
 /** A row of the Inbox widget. */
 export interface ShellWidgetInboxRow {
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   id: string
   title?: string
   priority: number
@@ -1088,6 +1094,8 @@ export interface ShellWidgetInboxRow {
 
 /** A row of the Project widget. `project`: the task's project name, on a saved view's rows only (widget-view-project, #3586). */
 export interface ShellWidgetProjectRow {
+  /** Explicit part of the day on an unlocked task. */
+  dayPart?: string
   id: string
   title?: string
   project?: string
@@ -1282,6 +1290,10 @@ export interface ShellWidgetData {
   views?: ShellWidgetProject[]
   workspaceLists?: ShellWorkspaceLists[]
   workspaces?: ShellWidgetWorkspace[]
+  /** Offer Morning and Afternoon in the Wear task composer. */
+  wearDayParts?: boolean
+  /** The web app accepts explicit workspace and project identifiers on background quick add. */
+  wearQuickAddDestination?: boolean
   habitHistory?: ShellWidgetHabitHistory[]
   labels?: ShellWidgetLabel[]
   /** The account shows deadlines as dates (deadline-dates D1); absent when off. */

@@ -3080,7 +3080,8 @@ export const DEFS: Record<string, Node> = {
       "day-picker",
       "search",
       "board-native",
-      "frame-drawer"
+      "frame-drawer",
+      "wear-action"
     ],
     "x-since": 0
   },
@@ -3353,6 +3354,10 @@ export const DEFS: Record<string, Node> = {
   "ShellWidgetTodayRow": {
     "type": "object",
     "properties": {
+      "dayPart": {
+        "x-since": 6,
+        "type": "string"
+      },
       "id": {
         "type": "string",
         "maxLength": 200
@@ -3401,6 +3406,10 @@ export const DEFS: Record<string, Node> = {
   "ShellWidgetUpcomingRow": {
     "type": "object",
     "properties": {
+      "dayPart": {
+        "x-since": 6,
+        "type": "string"
+      },
       "id": {
         "type": "string",
         "maxLength": 200
@@ -3449,6 +3458,10 @@ export const DEFS: Record<string, Node> = {
   "ShellWidgetInboxRow": {
     "type": "object",
     "properties": {
+      "dayPart": {
+        "x-since": 6,
+        "type": "string"
+      },
       "id": {
         "type": "string",
         "maxLength": 200
@@ -3476,6 +3489,10 @@ export const DEFS: Record<string, Node> = {
   "ShellWidgetProjectRow": {
     "type": "object",
     "properties": {
+      "dayPart": {
+        "x-since": 6,
+        "type": "string"
+      },
       "id": {
         "type": "string",
         "maxLength": 200
@@ -4122,6 +4139,14 @@ export const DEFS: Record<string, Node> = {
           "$ref": "#/$defs/ShellWidgetWorkspace"
         },
         "maxItems": 50
+      },
+      "wearDayParts": {
+        "x-since": 6,
+        "type": "boolean"
+      },
+      "wearQuickAddDestination": {
+        "x-since": 6,
+        "type": "boolean"
       },
       "habitHistory": {
         "x-since": 6,

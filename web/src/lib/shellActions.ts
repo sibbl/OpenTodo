@@ -25,7 +25,7 @@ import { pauseSession, resumeSession } from './focus/session'
 import { dismissReminder, snoozeReminder } from './reminders'
 import { resettable } from './moduleState'
 import type { Span } from './nlp'
-import { has } from './shell'
+import { has, type ShellWearResult } from './shell'
 import type { HabitUrlEntry } from './shellWidgetHabit'
 import { seriesRule } from './recurring'
 import { deadlineFireAt, relativeFireAt } from './reminderTime'
@@ -47,6 +47,7 @@ export type ShellUrlAction =
   | { kind: 'focus'; action: FocusAction }
   | { kind: 'pick-snooze'; id: string; at: number }
   | { kind: 'ask-complete'; id: string }
+  | { kind: 'wear' }
   | null
 
 /**
@@ -71,6 +72,7 @@ export function shellUrlAction(search: string, pathname = '/'): ShellUrlAction {
   if (task && p.has('complete')) {
     try { return { kind: 'ask-complete', id: decodeURIComponent(task[1]) } } catch { return null }
   }
+  if (p.get('wearAction') === '1') return { kind: 'wear' }
   const id = p.get('reminder')
   const action = p.get('action')
   if (id && action === 'pick-snooze') {
@@ -256,12 +258,17 @@ let applied = 0
 let failed = 0
 let stopped = false
 let added: string[] = []
+let wear: ShellWearResult | undefined
 let storedHabits: HabitUrlEntry[] = []
-resettable('shellActions', () => { pendingAdd = null; applied = 0; failed = 0; added = []; storedHabits = []; stopped = false })
+resettable('shellActions', () => { applied = 0; failed = 0; pendingAdd = null; added = []; storedHabits = []; wear = undefined; stopped = false })
 
 /** The dated check-ins stored by this page, including exact amount targets. */
 export function widgetHabitsStored(): readonly HabitUrlEntry[] {
   return storedHabits
+}
+
+export function wearActionSaved(): ShellWearResult | undefined {
+  return wear
 }
 
 /** How many notification and widget actions this page has written; a background run waits for its own (shell-reminders-on D4). */
@@ -311,7 +318,7 @@ export async function handleShellUrl(openQuickAdd: (list?: AddList) => boolean, 
   const action = shellUrlAction(search, loc.pathname)
   if (!action) return null
   const p = new URLSearchParams(search)
-  for (const k of ['reminder', 'action', 'add', 'complete', 'tomorrow', 'habit']) p.delete(k)
+  for (const k of ['reminder', 'action', 'add', 'complete', 'tomorrow', 'habit', 'wearAction']) p.delete(k)
   if (action.kind === 'pick-snooze') p.delete('at')
   if (action.kind === 'reminder') {
     p.delete('at')
@@ -355,6 +362,14 @@ export async function handleShellUrl(openQuickAdd: (list?: AddList) => boolean, 
       })
     }
   }
+  else if (action.kind === 'wear') {
+    if (has('background') && has('wear-action')) {
+      await counted(async () => {
+        wear = await (await import('./shellWearAction')).applyPendingWearAction(() => stopped).catch(() => undefined)
+        return wear !== undefined
+      })
+    }
+  }
   else if (action.kind === 'focus') await applyFocusAction(action.action)
   else if (action.kind === 'pick-snooze') {
     if (!has('background')) pendingSnooze.set({ id: action.id, at: action.at })
@@ -369,7 +384,7 @@ export async function handleShellUrl(openQuickAdd: (list?: AddList) => boolean, 
   else if (has('background')) {
     if (action.text.trim()) {
       await counted(async () => {
-        const id = await (await import('./shellQuickAdd')).applyNotificationAdd(action.text, action.id)
+        const id = await (await import('./shellQuickAdd')).applyNotificationAddFromUrl(action.text, action.id, search)
         if (id) added = [...added, id]
         return true
       })
