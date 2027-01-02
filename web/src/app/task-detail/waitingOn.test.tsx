@@ -53,10 +53,10 @@ describe('waiting on someone outside the app', () => {
     const id = await createTask({ title: 'Get the drill back', project_id: mine })
     const v = await open(id)
     await v.add('Waiting on someone')
-    await waitFor(() => !!v.editor()?.querySelector('[data-waiting-on]'), 'the waiting picker')
+    const input = () => v.editor()?.querySelector<HTMLInputElement>('[data-waiting-on] input')
+    await waitFor(() => !!input(), 'the waiting picker input')
     expect(v.editor()!.textContent).toContain('Show in Assigned to me')
-    const input = v.editor()!.querySelector('[data-waiting-on] input') as HTMLInputElement
-    await type(input, 'Luca')
+    await type(input()!, 'Luca')
     await v.pick('assignee', 'Luca')
     await waitFor(async () => (await row(id)).waiting_on === 'Luca', 'waiting on Luca')
     await v.unmount()

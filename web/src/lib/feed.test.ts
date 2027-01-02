@@ -4,10 +4,11 @@ import { LOCAL_RETENTION, mergeOlder } from './activity'
 import { db, useDatabase } from './db'
 import {
   countUnread, dayOf, isArrangement, ensureFeedBaselines, FEED_BASELINE_KEY, feedEvents, feedKindOf, filterFeed, flushSeen, formatUnread, groupByDay,
-  markEventsSeen, seenTimes, unreadCounts,
+  markEventsSeen, markSeen, seenTimes, unreadCounts,
 } from './feed'
 import { applyOps, resetDeviceId } from './ops'
 import { setCurrentUserId } from './sharing'
+import { runTestTeardown } from './testTeardown'
 import type { ActivityEvent, Membership, Op } from './types'
 import { waitFor } from '../ui/test-utils'
 
@@ -65,6 +66,14 @@ describe('unread', () => {
     // Alice's own later change is not unread; Bob's is.
     await applyOps([...created('p1', 'alice', 7000), ...created('p1', 'bob', 8000)])
     expect((await unreadCounts()).byProject.get('p1')).toBe(1)
+  })
+
+  it('does not carry a pending seen mark into the next test’s outbox', async () => {
+    markSeen('p1', 2000)
+    await runTestTeardown()
+    useDatabase(`feed-next-${n++}`)
+    await flushSeen()
+    expect(await db.outbox.count()).toBe(0)
   })
 
   it('live query follows syncs and marks', async () => {

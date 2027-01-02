@@ -23,6 +23,7 @@ import { mutateMany, type Change } from './ops'
 import type { ActivityEvent, ActivityKind, ActivityPage } from './types'
 import { msg, translatedList } from './i18n'
 import { todayISO } from './dates'
+import { onTestTeardown } from './testTeardown'
 
 // ---- kinds (same table as internal/activity/feed.go) ----
 
@@ -206,6 +207,14 @@ export const MARK_DEBOUNCE_MS = 400
 const pendingMarks = new Map<string, number>()
 let markTimer: ReturnType<typeof setTimeout> | null = null
 let flushing: Promise<void> = Promise.resolve()
+
+// A shared project left on screen can otherwise write its seen mark into the next test's database.
+onTestTeardown(() => {
+  if (markTimer) clearTimeout(markTimer)
+  markTimer = null
+  pendingMarks.clear()
+  return flushing
+})
 
 /**
  * Remember that `projectId` was seen up to `time` (an event's ts). Debounced: the

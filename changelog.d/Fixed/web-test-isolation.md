@@ -1,0 +1,1 @@
+- **More reliable web tests.** A shared project's delayed read marker stays out of the next test, and the task panel test waits for the name field to appear.
