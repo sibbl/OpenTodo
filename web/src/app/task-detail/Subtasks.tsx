@@ -93,6 +93,8 @@ export function Subtasks({ task, items, progress, readOnly, boxed = false, add =
     for (const list of out.values()) list.sort(compareByPosition)
     return out
   }, [all])
+  // The fold and its placeholder take the same space, including the 44 px minimum on touch.
+  const foldSlot = 'touch-target -mx-1 size-6 shrink-0'
   const treeish = items.some((c) => (nested.get(c.id)?.total ?? 0) > 0)
   // Completed subtasks shown under an unfolded one count too: the line's Show brings them back.
   const shownDeeper = (c: Task): Task[] => !unfolded.has(c.id) || (!!c.completed_at && !kept.has(c.id)) ? [] : (childrenOf.get(c.id) ?? []).flatMap((k) => [k, ...shownDeeper(k)])
@@ -121,10 +123,10 @@ export function Subtasks({ task, items, progress, readOnly, boxed = false, add =
       {/* The fold of a subtask with subtasks of its own (subtasks-every-depth D3): folded each time the task is shown. */}
       {treeish && (own && own.total > 0
         ? <button type="button" aria-label={unfolded.has(c.id) ? t('Collapse subtasks') : t('Expand subtasks')} aria-expanded={unfolded.has(c.id)} onClick={() => fold(c.id)} data-subtask-fold
-          className="-me-1 inline-flex size-4 shrink-0 items-center justify-center rounded-chip text-faint hover:text-muted pointer-coarse:size-8">
+          className={`${foldSlot} inline-flex items-center justify-center rounded-chip text-faint hover:text-muted`}>
           <Icon name="chevron-right" size="xs" className={`transition-transform duration-(--duration-ui) ${unfolded.has(c.id) ? 'rotate-90' : ''}`} />
         </button>
-        : <span className="-me-1 w-4 shrink-0 pointer-coarse:w-8" aria-hidden="true" />)}
+        : <span className={foldSlot} aria-hidden="true" />)}
       <button
         type="button"
         aria-label={c.completed_at ? t('Reopen {title}', { title: c.title }) : t('Complete {title}', { title: c.title })}

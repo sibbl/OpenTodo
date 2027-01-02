@@ -1,0 +1,1 @@
+- **Nested subtasks are easier to open.** The arrow has more room beside the checkbox. On a touch screen the checkboxes line up even when only some subtasks have an arrow.

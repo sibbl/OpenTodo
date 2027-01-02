@@ -56,7 +56,10 @@ export function screens(ids, base) {
     { name: 'inbox', path: '/inbox', ready: row('Undated inbox task'), overlays: ['notifications', 'command-palette', 'help', 'spotlight', 'sidebar', 'sidebar-view-menu', 'task-detail', 'label-picker', 'bulk-actions-menu', 'bulk-review', 'bulk-toast', 'reminder-toast', 'assistant', 'assistant-review', 'template-dialog', 'template-detail'] },
     { name: 'today', path: '/today', ready: row('Renew passport'), overlays: ['quick-add'] },
     // A repeating task's page: the scope toggle's options are not cut (truncated-labels).
-    ...(ids.repeating ? [{ name: 'task-repeating', path: `/task/${ids.repeating}`, ready: (p) => p.locator('[data-scope-control]').waitFor() }] : []),
+    ...(ids.repeating ? [{ name: 'task-repeating', path: `/task/${ids.repeating}`, ready: async (p) => {
+      await p.locator('[data-scope-control]').waitFor()
+      await p.locator('[data-subtask-fold]').first().waitFor()
+    } }] : []),
     // A subtask two parents deep in a long-named project: its path never paints over itself, and on a
     // phone shows only the nearest parent (GitHub issue 1050), so the screen waits for that crumb.
     ...(ids.deep ? [{ name: 'task-deep-path', path: `/task/${ids.deep}`, ready: (p) => p.locator('[data-breadcrumb] [data-crumb="parent"], [data-phone-screen="task"] [data-part="parent"]').first().waitFor() }] : []),
