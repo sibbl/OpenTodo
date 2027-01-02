@@ -1,4 +1,6 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
+import { applyLanguagePreference } from './i18n'
 import { energyChipLabel, energyLevelsOn, energyName, energyOf, isEnergy, offeredEnergies, ownEnergyHidden, readOwnEnergy, setOwnEnergy } from './energy'
 
 afterEach(() => setOwnEnergy(''))
@@ -15,6 +17,15 @@ describe('energy', () => {
     expect(energyOf({ energy: 'high' })).toBeNull()
     expect(energyOf({ energy: 'Deep' })).toBeNull()
     expect(isEnergy('high')).toBe(false)
+  })
+  it('names the levels by required energy in German', async () => {
+    await applyLanguagePreference('de', ['en-US'])
+    try {
+      expect(offeredEnergies().map(energyName)).toEqual(['Hoch', 'Mittel', 'Niedrig'])
+      expect(offeredEnergies().map(energyChipLabel)).toEqual(['Energie: hoch', 'Energie: mittel', 'Energie: niedrig'])
+    } finally {
+      await applyLanguagePreference('en', ['en-US'])
+    }
   })
   it('the switch reads as off unless "on"', () => {
     expect([energyLevelsOn(null), energyLevelsOn({ energy: '' }), energyLevelsOn({ energy: 'off' }), energyLevelsOn({ energy: 'yes' }), energyLevelsOn({ energy: 'on' })])

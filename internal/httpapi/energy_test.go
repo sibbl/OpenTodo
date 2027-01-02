@@ -131,6 +131,13 @@ func TestQuickAddParseEnergy(t *testing.T) {
 	if strings.Join(chips, ",") != "energy:Energie: niedrig" {
 		t.Fatalf("chips %v", chips)
 	}
+	got = parseLine("Bericht schreiben ~deep", a, "2026-10-14", "08:00")
+	if got.Title != "Bericht schreiben" || got.Fields["energy"] != "deep" {
+		t.Fatalf("deep: %+v", got)
+	}
+	if len(got.Chips) != 1 || got.Chips[0].Kind != "energy" || got.Chips[0].Text != "Energie: hoch" {
+		t.Fatalf("deep chips: %v", got.Chips)
+	}
 }
 
 // TestQuickAddParseOwnEnergy (OpenSpec change own-energy-level, D3): the

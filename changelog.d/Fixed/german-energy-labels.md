@@ -1,0 +1,1 @@
+- **German energy levels use Hoch, Mittel and Niedrig.** The task energy labels and Quick Add now describe the amount of energy a task requires.
