@@ -231,6 +231,54 @@ test('prune lists every orphan in a dry run, removes them otherwise, and refuses
   }
 })
 
+test('the checkout pins the baseline commit while its own images still win', async () => {
+  const { execFileSync } = await import('node:child_process')
+  const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'baselines-pin-'))
+  const source = join(dir, 'source'), checkout = join(dir, 'checkout')
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_NOSYSTEM: '1' }
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
+  const fetch = (extra = {}) => execFileSync(process.execPath, ['scripts/ui-check/baselines.mjs', 'fetch'], {
+    cwd: checkout, env: { ...env, ...extra }, encoding: 'utf8', stdio: 'pipe',
+  })
+  try {
+    git(dir, 'init', '-q', '-b', 'ui-baselines', source)
+    const snapshot = (value) => {
+      for (const name of ['button.png', 'panel.png']) writeFileSync(join(source, name), value)
+      git(source, 'add', '.')
+      git(source, '-c', 'user.name=test', '-c', 'user.email=test@example.com', 'commit', '-qm', value)
+      return git(source, 'rev-parse', 'HEAD')
+    }
+    const pin = snapshot('approved')
+    snapshot('later')
+    git(dir, 'init', '-q', checkout)
+    git(checkout, 'remote', 'add', 'origin', source)
+    const scripts = join(checkout, 'scripts/ui-check')
+    mkdirSync(scripts, { recursive: true })
+    for (const f of ['baselines.mjs', 'serve.mjs']) copyFileSync(new URL(`./ui-check/${f}`, import.meta.url), join(scripts, f))
+    const lock = join(scripts, 'baselines.lock')
+    const own = join(checkout, 'web/src/ui/__screenshots__')
+    mkdirSync(own, { recursive: true })
+    writeFileSync(join(own, 'panel.png'), 'on this branch')
+    writeFileSync(lock, pin + '\n')
+    const result = (name) => readFileSync(join(checkout, 'web/.ui-baselines', name), 'utf8')
+    assert.ok(fetch().includes(pin))
+    assert.equal(git(checkout, 'rev-parse', '--is-shallow-repository'), 'false')
+    assert.equal(result('button.png'), 'approved')
+    assert.equal(result('panel.png'), 'on this branch')
+    // A bad pin must fail even with a warm cache and a reachable moving branch.
+    for (const bad of ['ui-baselines', '1'.repeat(40)]) {
+      writeFileSync(lock, bad)
+      assert.throws(() => fetch())
+    }
+    // The branch writer explicitly chooses its source.
+    fetch({ UI_BASELINES_REPO: 'origin' })
+    assert.equal(result('button.png'), 'later')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('baselines.mjs runs through a symlink and refuses unknown arguments', async () => {
   const { spawnSync } = await import('node:child_process')
   const { mkdtempSync, symlinkSync, rmSync } = await import('node:fs')

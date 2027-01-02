@@ -1,0 +1,1 @@
+- **Repeatable visual checks in a fork.** The checkout keeps the approved baseline commit so changes to the upstream image set no longer change the result of a rerun.

@@ -149,6 +149,24 @@ Environment: `OPENTODO_BIN`, `OPENTODO_URL` (as the layout check), `ENGINES` (de
 
 Every screen, and every overlay on its own, is also run through axe-core in light and dark; serious and critical issues (colour contrast below WCAG AA, missing names and labels, invalid roles or ARIA) fail the check. The check also covers the in-app Help (OpenSpec change `user-documentation`): Help is opened offline from the service worker's precache (Chromium), and the contextual help panel is opened over the share dialog with an email typed into it, which must still be there after the panel closes. axe-core comes from `web/node_modules` (run `npm ci` in `web/`); the context uses `bypassCSP` so it can be injected.
 
+## `ui-check/baselines.mjs`
+
+A fork can pin the image set for its checkout in `scripts/ui-check/baselines.lock`.
+The visual tests use that commit from `origin`, then apply this checkout's new or changed images.
+A bad or unavailable pin fails the check. The baseline writer sets `UI_BASELINES_REPO` to read its live branch.
+
+When syncing a fork, review the upstream `ui-baselines` commit that passed the matching visual checks.
+Keep that commit reachable in the fork before updating the lock. These commands assume `upstream` is the project and `origin` is the fork.
+
+```sh
+git fetch --no-tags upstream refs/heads/ui-baselines &&
+pin=$(git rev-parse --verify FETCH_HEAD) &&
+git push origin "${pin}:refs/tags/ci/ui-baselines-$(git rev-parse --short=12 "$pin")" &&
+printf '%s\n' "$pin" > scripts/ui-check/baselines.lock
+```
+
+Include the lock in the sync pull request and check all visual shards. Keep the older CI tags for reruns.
+
 ## `ux-audit/`
 
 The interface audit (OpenSpec change `ux-audit-three-widths`); what it measures is in [Design system](../docs/design-system.md#the-interface-audit).

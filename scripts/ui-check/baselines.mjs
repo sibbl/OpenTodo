@@ -16,7 +16,9 @@
 //   commit           prune web/.ui-baselines when a workbench build is present, then write
 //                    it as a parentless commit and print its id (fails rather than print nothing)
 //
-// UI_BASELINES_REPO overrides the repository fetched from (a URL or a remote name).
+// A fork can keep a reviewed ui-baselines commit reachable with a CI tag in origin and
+// put its full id in baselines.lock. UI_BASELINES_REPO explicitly selects a live branch
+// instead, as the workflow that writes ui-baselines does.
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -30,6 +32,7 @@ export const TREE = join(root, 'web/src/ui/__screenshots__')
 export const WORK = join(root, 'web/.ui-baselines')
 const MANIFEST = join(WORK, '.manifest.json')
 const BRANCH = 'ui-baselines'
+const LOCK = join(root, 'scripts/ui-check/baselines.lock')
 const TREE_PATH = 'web/src/ui/__screenshots__'
 const repo = process.env.UI_BASELINES_REPO ?? 'https://github.com/OpenTodoApp/OpenTodo.git'
 
@@ -87,6 +90,18 @@ function extract(ref, path, dir) {
 // The base set: the branch, else main's tree, else (just after main dropped its PNGs and
 // before the branch was first written) main's parent. null when nothing is reachable.
 function base(dir) {
+  // A checkout with a pin must never compare against a later branch tip or an old cache.
+  if (!process.env.UI_BASELINES_REPO && existsSync(LOCK)) {
+    const pin = readFileSync(LOCK, 'utf8').trim()
+    if (!/^[0-9a-f]{40}$/.test(pin)) throw new Error('ui-baselines: expected a full commit id in baselines.lock')
+    if (tryGit(['cat-file', '-e', `${pin}^{commit}`]) === null) {
+      // The baseline commit has no parents. A depth limit would mark the whole clone shallow.
+      git(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', pin])
+    }
+    if (!extract(pin, '', dir)) throw new Error(`ui-baselines: no images at ${pin}`)
+    return `pinned ${pin}`
+  }
+
   if (tryGit(['fetch', '--quiet', '--depth=1', '--no-tags', repo, `refs/heads/${BRANCH}`]) !== null && extract('FETCH_HEAD', '', dir)) return `${BRANCH} branch`
   if (tryGit(['fetch', '--quiet', '--depth=2', '--no-tags', repo, 'refs/heads/main']) !== null) {
     if (extract('FETCH_HEAD', TREE_PATH, dir)) return 'main (no ui-baselines branch yet)'
