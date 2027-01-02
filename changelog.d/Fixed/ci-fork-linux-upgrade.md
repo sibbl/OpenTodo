@@ -1,0 +1,1 @@
+- **Linux upgrade tests work in forks without releases.** On a branch, CI uses the official packages for the latest stable version in the checkout's changelog.

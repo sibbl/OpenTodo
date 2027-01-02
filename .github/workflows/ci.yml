@@ -844,10 +844,19 @@ jobs:
       - name: The version before, to upgrade from
         env:
           GH_TOKEN: ${{ github.token }}
+          FORK: ${{ github.event.repository.fork }}
         run: |
-          tag=$(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName \
-            --jq 'map(select(.tagName != env.GITHUB_REF_NAME))[0].tagName')
-          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D before -p SHA256SUMS -p opentodo-linux-amd64 \
+          repo=$GITHUB_REPOSITORY
+          tag=$(gh release list -R "$repo" --exclude-drafts --exclude-pre-releases --json tagName \
+            --jq 'map(select(.tagName != env.GITHUB_REF_NAME))[0].tagName // ""')
+          # Forks do not inherit releases. Use the last stable version in this checkout
+          # so a later upstream release cannot turn the upgrade test into a downgrade.
+          if [ -z "$tag" ] && [ "$FORK" = true ] && [ "$GITHUB_REF_TYPE" = branch ]; then
+            repo=OpenTodoApp/OpenTodo
+            tag=$(awk -F '[][]' '/^## \[[0-9]+\.[0-9]+\.[0-9]+\] - / {print "v" $2; exit}' CHANGELOG.md)
+          fi
+          [ -n "$tag" ] || { echo "::error::No previous release for the Linux upgrade test"; exit 1; }
+          gh release download "$tag" -R "$repo" -D before -p SHA256SUMS -p opentodo-linux-amd64 \
             -p 'opentodo_*_amd64.deb' -p 'opentodo-[0-9]*.x86_64.rpm'
           (cd before && sha256sum -c --ignore-missing SHA256SUMS)
           if ! ls before/opentodo_*_amd64.deb before/opentodo-[0-9]*.x86_64.rpm; then

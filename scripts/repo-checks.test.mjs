@@ -398,6 +398,38 @@ test('the visual comparison leaves stories out only on a pull request, and the s
   for (const [file, want] of [['internal/sync/ops.go', 'true'], ['go.mod', 'true'], ['Makefile', 'true'], ['.github/workflows/ci.yml', 'true'], ['web/src/app/App.tsx', 'false'], ['docs/api.md', 'false']]) assert.equal(changes([file]).go, want, file)
 })
 
+test('Linux upgrade checks use the last stable version in the checkout only for a fork branch without releases', () => {
+  const job = jobsOf(read('.github/workflows/ci.yml'))['linux-packages']
+  const step = job.split('- name: The version before, to upgrade from')[1]
+  assert.ok(step.includes('FORK: ${{ github.event.repository.fork }}'))
+  const script = step.match(/^ {8}run: \|\n((?: {10}.*\n?)+)/m)[1].replace(/^ {10}/gm, '')
+  // Run the real selection, stopping at the download. No network or package installation.
+  const gh = `
+    gh() {
+      case "$2" in
+        list) echo "$LOCAL_TAG"; return "$LIST_STATUS" ;;
+        download) echo "$5 $3"; exit 0 ;;
+        *) exit 2 ;;
+      esac
+    }
+  `
+  const cwd = mkdtempSync(path.join(tmpdir(), 'linux-upgrade-'))
+  try {
+    writeFileSync(path.join(cwd, 'CHANGELOG.md'), '## [Unreleased]\n## [2.0.0-rc.1] - 2027-01-03\n## [1.9.0] - 2027-01-02\n## [1.8.0] - 2027-01-01\n')
+    const select = (env = {}) => execFileSync('bash', ['-e', '-c', gh + script], {
+      cwd, encoding: 'utf8', stdio: 'pipe',
+      env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/fork', GITHUB_REF_TYPE: 'branch', FORK: 'true', LIST_STATUS: '0', ...env },
+    }).trim()
+    assert.equal(select(), 'OpenTodoApp/OpenTodo v1.9.0')
+    assert.equal(select({ LOCAL_TAG: 'v1.7.0' }), 'owner/fork v1.7.0')
+    assert.throws(() => select({ LIST_STATUS: '1' }))
+    assert.throws(() => select({ FORK: 'false' }))
+    assert.throws(() => select({ GITHUB_REF_TYPE: 'tag' }))
+    writeFileSync(path.join(cwd, 'CHANGELOG.md'), '## [Unreleased]\n')
+    assert.throws(() => select())
+  } finally { rmSync(cwd, { recursive: true, force: true }) }
+})
+
 // ci-result-unrun-jobs: a job GitHub never gave a runner ends as "abandoned".
 test('the CI result passes only when every job succeeded or was skipped', () => {
   const job = jobsOf(read('.github/workflows/ci.yml')).result
